@@ -2,7 +2,7 @@
 
 서점 서가를 거닐다 책등에 끌려 책을 뽑아 보는 경험을 온라인으로 옮긴 서비스입니다.
 다른 사람의 책장을 책등으로 구경하다가 "나도 읽어 봐야겠다" 싶은 책을 뽑아 보고, 내 책장에 꽂습니다.
-내 책장에서는 안 읽은 책이 회색 판에 제목만 적힌 채 꽂혀 있다가, 다 읽으면 실제 책등 사진이 아래에서부터 차오릅니다.
+내 책장에서는 안 읽은 책이 무채색 판에 제목만 적힌 채 꽂혀 있다가, 다 읽으면 실제 책등 사진이 아래에서부터 차오릅니다.
 
 아주대학교 "실전웹사이트개발" 기말 프로젝트입니다.
 
@@ -11,20 +11,21 @@
 | 서비스 (Vercel) | 배포 후 적을 자리 |
 | API 서버 (Render) | 배포 후 적을 자리 |
 
-![내 책장: 안 읽은 책은 회색 판, 다 읽은 책은 실제 책등](docs/screenshots/shelf-desktop.png)
+![첫 화면: 다른 사람의 책장 하나가 화면을 채웁니다](docs/screenshots/01-home.png)
 
-![남의 책장에서 책을 뽑아 본 모습](docs/screenshots/visit-open-desktop.png)
+![남의 책장에서 책을 뽑아 본 모습](docs/screenshots/02-visit-open.png)
 
-<img src="docs/screenshots/shelf-mobile.png" alt="휴대폰 폭의 내 책장" width="300" />
+![내 책장: 안 읽은 책은 무채색 판, 다 읽은 책은 실제 책등](docs/screenshots/03-my-shelf.png)
 
 ## 할 수 있는 일
 
 - **책장 구경**: 첫 화면에 다른 회원의 책장 하나가 무작위로 뜹니다. 책등에 마우스를 올리면 책이 살짝 올라오고, 잠깐 머물면 그 자리에서 표지와 정보가 펼쳐집니다. 모든 책장은 공개이고 주소는 `/shelf/<회원 ID>`입니다.
-- **내 책장에 꽂기**: 남의 책장에서 본 책을 '읽을 책'으로 꽂습니다. 어느 책장에서 발견했는지 남습니다. 직접 꽂을 때는 예스24에서 책을 찾아 꽂습니다.
-- **독서 기록**: 읽을 책 / 읽는 중 / 다 읽음. 다 읽으면 색이 차오릅니다. 책 상세에서 감상평을 쓰고, 다른 사람의 감상평에 좋아요를 누릅니다.
+- **내 책장 만들기**: 가입하면 책장에 붙일 이름을 정하고, 빈 책장에 첫 책을 꽂습니다.
+- **내 책장에 꽂기**: 예스24에서 책을 찾아 [읽을 책으로] 또는 [다 읽은 책으로] 꽂습니다. 남의 책장에서 본 책을 꽂으면 어느 책장에서 발견했는지 남습니다.
+- **독서 기록**: 읽을 책 / 읽는 중 / 다 읽음. 다 읽으면 책등이 차오릅니다. 책 상세에서 감상평을 쓰고, 다른 사람의 감상평에 좋아요를 누릅니다.
 - **인기 TOP**: 가장 많이 꽂힌 책, 좋아요 많은 감상평.
 - **팔로우**: 마음에 드는 책장을 팔로우하고 한 화면에 모아 봅니다.
-- **책 추천**: 남의 책장 옆에 책과 메모를 놓고 갑니다. 책장 주인이 메모를 읽고 꽂을지 돌려보낼지 정합니다.
+- **책 추천**: 남의 책장에 책과 메모를 놓고 갑니다. 놓고 간 책은 선반 끝에 눕혀 쌓이고, 책장 주인이 눌러서 메모를 읽고 꽂을지 돌려보낼지 정합니다.
 - **책등 사진 제보**: 예스24에 책등 사진이 없는 책은 회원이 직접 찍어 올리고, 관리자가 승인하면 모든 책장에 그 사진으로 보입니다.
 - **관리자**: 책등 제보 승인·반려, 감상평·추천 메모·책 정보 관리, 회원 역할 변경과 계정 정지.
 
@@ -43,7 +44,7 @@
 ```
 client/     화면 (Vercel에 배포)
 server/     API 서버 (Render에 배포)
-supabase/   schema.sql(표 8개·함수·RLS) · seed.sql(책 목록) · rls-verify.sql(권한 검증)
+supabase/   schema.sql(표 8개·함수·RLS) · seed.sql(책 273권) · seed-books.json(예스24에서 받아 고정한 책 정보) · rls-verify.sql(권한 검증)
 local/      Docker 없이 로컬에서 Supabase 자리를 대신하는 개발용 묶음
 docs/       구조요약.md · 설계.md · 보안.md · 작업보고.md · 스크린샷
 ```
@@ -65,11 +66,13 @@ cd server && npm install && npm run dev
 cd client && npm install && npm run dev
 ```
 
-예시 회원 7명과 책장을 넣으려면(처음 한 번):
+예시 회원 22명과 책장을 넣으려면(처음 한 번):
 
 ```bash
 cd server && npm run demo:seed     # 로그인 정보는 server/.env.demo-accounts.local 에 저장됩니다(커밋 제외)
 ```
+
+예시 데이터는 책장 22개(책장마다 13~19권), 책 273권(책등 사진 있음 251권), 감상평 88편, 팔로우 38건, 대기 중 추천 10건, 대기 중 책등 제보 3건입니다. 책 정보는 `supabase/seed-books.json`에 고정되어 있어 이 명령은 예스24를 부르지 않습니다.
 
 - 로컬 DB는 임베디드 PostgreSQL 17 + 실제 PostgREST + 이메일 로그인 대역(`local/auth.mjs`)입니다. 시작할 때마다 `supabase/schema.sql`과 `seed.sql`을 다시 적용합니다. 데이터를 지우고 새로 시작하려면 `cd local && npm run reset`.
 - Docker가 있다면 Supabase CLI(`supabase start`)로 띄우고 `server/.env`, `client/.env.local`에 그 주소와 키를 넣어도 됩니다.
@@ -79,9 +82,9 @@ cd server && npm run demo:seed     # 로그인 정보는 server/.env.demo-accoun
 ## 테스트
 
 ```bash
-cd server && npm test            # jest 207건 + PGlite SQL 35건
+cd server && npm test            # jest 208건 + PGlite SQL 36건
 cd server && npm run verify:flow # 띄워 둔 서버에 실제 요청 59건 (예스24 검색 포함)
-cd client && npm test            # 화면 계산 14건
+cd client && npm test            # 화면 계산 17건
 cd client && npm run lint
 ```
 
@@ -97,20 +100,20 @@ cd client && npm run lint
 
 | 실습 | 항목 | 구현 위치 |
 | --- | --- | --- |
-| 5주차 | 목록 | 내 책장 `client/src/pages/MyShelfPage.jsx`, 책 둘러보기 `BooksPage.jsx` · `GET /api/shelf`, `GET /api/books` |
+| 5주차 | 목록 | 내 책장 `client/src/pages/MyShelfPage.jsx`, 책 찾기 `BooksPage.jsx` · `GET /api/shelf`, `GET /api/books` |
 | | 필터 | 읽을 책·읽는 중·다 읽음(`MyShelfPage.jsx`, `GET /api/shelf?status=`), 제목·저자·정렬(`BooksPage.jsx`, `GET /api/books?q=&sort=`) |
 | | 상세 | 책 상세 + 감상평 `client/src/pages/BookPage.jsx` · `GET /api/books/:id`, `GET /api/reviews?bookId=` |
 | | 좋아요 | 감상평 좋아요 `BookPage.jsx` · `POST/DELETE /api/reviews/:id/like` · `review_likes` 표 |
 | | 인기 TOP | `client/src/components/Tops.jsx`, `PopularPage.jsx` · `GET /api/books/popular`, `GET /api/reviews/popular` |
-| 6주차 | Express 계층 구조 | `server/src/{routes,controllers,services,models}` |
+| 6주차 | Express 계층 구조 | `server/src/{routes,controllers,services,models}` (예스24 중계는 `server/src/yes24/`) |
 | | 테스트 | `server/tests/*` (jest + supertest + PGlite) |
 | | 배포 | `render.yaml`, `client/vercel.json`, 아래 "배포" |
-| 7주차 | Supabase 표와 시드 | `supabase/schema.sql`(표 8개), `supabase/seed.sql`(책 38권), `server/scripts/seed-demo.ts`(예시 회원) |
-| 8주차 | 로그인 세 가지 | 이메일·Google·네이버(OIDC): `client/src/services/authApi.js`, `SocialLoginButtons.jsx`, `AuthCallbackHandler.jsx`, `server/src/middleware/auth.middleware.ts`, `server/scripts/setup-naver-oidc.ts` |
+| 7주차 | Supabase 표와 시드 | `supabase/schema.sql`(표 8개), `supabase/seed.sql`(책 273권), `server/scripts/demo-plan.ts` · `seed-demo.ts`(예시 회원 22명) |
+| 8주차 | 로그인 세 가지 | 이메일·Google·네이버(OIDC): `client/src/services/auth.js`, `SocialLoginButtons.jsx`, `AuthCallbackHandler.jsx`, `server/src/middleware/auth.middleware.ts`, `server/scripts/setup-naver-oidc.ts` |
 | | 권한 세 단계 | `docs/설계.md`의 권한 표 · `auth.middleware.ts`(`isAuthenticated`, `requireAdmin`) · `client/src/components/{ProtectedRoute,AdminRoute}.jsx` |
 | | RLS | `supabase/schema.sql` 4절(모든 표, 정책 25개) · 회원 요청을 요청자 토큰으로 보내는 `getUserSupabase` |
-| | 제출 → 관리자 승인 트랜잭션 | 책등 사진 제보: `approve_spine_submission`(schema.sql 3절) · `server/src/services/spineSubmissions.service.ts` · 관리 화면 `AdminPage.jsx`의 '책등 제보' 탭 |
-| | (회원 간 승인) | 책 추천 → 주인이 꽂기: `decide_recommendation` · `recommendations.service.ts` · `client/src/components/RecommendPile.jsx` |
+| | 제출 → 관리자 승인 트랜잭션 | 책등 사진 제보: `chaekdeung_approve_spine_submission`(schema.sql 3-2절) · `server/src/services/spineSubmissions.service.ts` · 제보 화면 `SpineSubmitPage.jsx` · 관리 화면 `pages/admin/SpineTab.jsx` |
+| | (회원 간 승인) | 책 추천 → 주인이 꽂기: `chaekdeung_decide_recommendation` · `recommendations.service.ts` · `client/src/components/shelf/RecommendPile.jsx` |
 
 ## 배포
 
@@ -168,7 +171,7 @@ cd client && npm run lint
 ## 책 정보 출처
 
 책 정보와 표지·책등 이미지의 출처는 예스24(yes24.com)이며, 서버가 검색어와 상품번호로만 요청합니다. 과제 시연 범위를 넘어 공개 서비스로 운영하려면 예스24의 이용 조건을 확인해야 합니다.
-`supabase/seed.sql`은 `cd server && npm run seed:build`로 다시 만들 수 있습니다.
+`supabase/seed.sql`과 `seed-books.json`은 `cd server && npm run seed:build`로 다시 만들 수 있습니다(요청 사이를 1.1초 이상 띄우고, 이미 받은 책은 다시 받지 않습니다).
 
 ## 폰트
 
