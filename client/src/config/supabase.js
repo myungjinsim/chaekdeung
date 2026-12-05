@@ -10,12 +10,10 @@ export const authConfigured = Boolean(
 export const supabase = authConfigured
   ? createClient(url, key, {
       auth: {
-        // [이론: 세션·보관] SDK session은 토큰·사용자 정보를 묶은 객체로, 세션 ID 문자열과 구분합니다.
-        // persistSession은 새로고침 뒤 복원을 위해 이 상태를 브라우저 저장소에 보관합니다.
-        // [이론: 갱신] autoRefreshToken은 만료 전에 새 토큰을 요청하며, 기존 JWT의 만료 시각을 연장하지 않습니다.
+        // 새로고침해도 로그인이 유지되도록 세션을 브라우저에 보관하고, 만료 전에 새 토큰을 받아 둡니다.
         persistSession: true,
         autoRefreshToken: true,
-        // 전용 콜백 페이지는 이번 코드 교환의 결과를 직접 확인합니다.
+        // 소셜 로그인에서 돌아오는 전용 화면(/auth/callback)은 코드 교환을 직접 처리합니다.
         detectSessionInUrl: window.location.pathname !== "/auth/callback",
         flowType: "pkce",
       },

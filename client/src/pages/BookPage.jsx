@@ -33,7 +33,7 @@ import { STATUS_LABEL, authorName } from "../utils/spine";
 // 회원은 여기서 책을 꽂고, 읽기 상태를 바꾸고, 감상평을 쓰고, 다른 사람의 감상평에 좋아요를 누릅니다.
 const { size } = theme;
 
-export const BookColumns = styled.div`
+const BookColumns = styled.div`
   flex: 1;
   display: grid;
   grid-template-columns: 422px minmax(0, 440px) minmax(260px, 1fr);
@@ -51,7 +51,7 @@ export const BookColumns = styled.div`
   }
 `;
 // 왼쪽 열: 위에는 되돌아가기, 아래에는 선반 선 위에 선 책
-export const VisualColumn = styled.div`
+const VisualColumn = styled.div`
   display: flex;
   flex-direction: column;
   justify-content: space-between;

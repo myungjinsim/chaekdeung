@@ -3,8 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 import { useAuth } from "../contexts/AuthContext";
-import { authAPIService } from "../services/authApi";
-import { messageOf } from "../services/api";
+import { messageOf, userAPI } from "../services/api";
 import {
   Actions,
   Baseline,
@@ -37,7 +36,7 @@ export default function AccountPage() {
 
   const save = async ({ name }) => {
     try {
-      await authAPIService.updateProfile({ name: name.trim() });
+      await userAPI.updateProfile({ name: name.trim() });
       await checkAuthStatus();
       toast.success("이름을 바꿨습니다.");
     } catch (error) {
@@ -47,7 +46,7 @@ export default function AccountPage() {
   const leave = async () => {
     if (!window.confirm("계정을 비활성화하면 다시 로그인할 수 없고, 책장도 더 이상 보이지 않습니다. 계속할까요?")) return;
     try {
-      await authAPIService.deactivateAccount();
+      await userAPI.deactivate();
       await logout();
       navigate("/");
       toast.success("계정을 비활성화했습니다.");

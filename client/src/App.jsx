@@ -22,7 +22,7 @@ import BookPage from "./pages/BookPage";
 import PopularPage from "./pages/PopularPage";
 import ActivityPage from "./pages/ActivityPage";
 import AccountPage from "./pages/AccountPage";
-import AdminPage from "./pages/AdminPage";
+import AdminPage from "./pages/admin/AdminPage";
 import WelcomePage from "./pages/WelcomePage";
 import SpineSubmitPage from "./pages/SpineSubmitPage";
 

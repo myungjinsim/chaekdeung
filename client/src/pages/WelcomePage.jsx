@@ -3,8 +3,7 @@ import { useNavigate } from "react-router-dom";
 import styled from "@emotion/styled";
 import { toast } from "react-toastify";
 import { useAuth } from "../contexts/AuthContext";
-import { authAPIService } from "../services/authApi";
-import { messageOf } from "../services/api";
+import { messageOf, userAPI } from "../services/api";
 import { PlainHeader } from "../components/Header";
 import { Baseline, Button, Ghosts, Label, Screen, Title, mobile } from "../components/ui";
 import useShelfScale from "../utils/useShelfScale";
@@ -62,7 +61,7 @@ export default function WelcomePage() {
     setSaving(true);
     try {
       if (name.trim() !== user.name) {
-        await authAPIService.updateProfile({ name: name.trim() });
+        await userAPI.updateProfile({ name: name.trim() });
         await checkAuthStatus();
       }
       saveStep(user, "books");

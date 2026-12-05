@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "react-toastify";
-import { authAPIService } from "../services/authApi";
+import { userAPI } from "../services/api";
+import { authService } from "../services/auth";
 import { authConfigured } from "../config/supabase";
 import { Button, Muted, Stack, TextButton } from "./ui";
 
@@ -15,15 +16,15 @@ export default function SocialLoginButtons() {
   const [redirecting, setRedirecting] = useState(null);
   const { data, isPending, isError, isFetching, refetch } = useQuery({
     queryKey: ["auth-providers"],
-    queryFn: authAPIService.getProviders,
+    queryFn: userAPI.providers,
     staleTime: 60_000,
     retry: false,
   });
-  const providers = data?.data;
+  const providers = data;
   const login = async (provider) => {
     setRedirecting(provider);
     try {
-      await authAPIService.socialLogin(provider);
+      await authService.socialLogin(provider);
     } catch (error) {
       toast.error(error.message);
     } finally {

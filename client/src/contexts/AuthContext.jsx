@@ -7,7 +7,8 @@ import React, {
   useCallback,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { authAPIService } from "../services/authApi";
+import { userAPI } from "../services/api";
+import { authService } from "../services/auth";
 import { supabase } from "../config/supabase";
 const AuthContext = createContext();
 export const useAuth = () => {
@@ -23,10 +24,10 @@ export const AuthProvider = ({ children }) => {
   const [authError, setAuthError] = useState("");
   const queryClient = useQueryClient();
   const checkAuthStatus = useCallback(async () => {
-    const response = await authAPIService.getCurrentUser();
-    setUser(response.data.user);
+    const profile = await userAPI.me();
+    setUser(profile);
     setAuthError("");
-    return response.data.user;
+    return profile;
   }, []);
   useEffect(() => {
     if (!supabase) {
@@ -50,11 +51,10 @@ export const AuthProvider = ({ children }) => {
       }
       setLoading(true);
       try {
-        // [이론: 인증 결과] 브라우저에 세션이 남아 있어도 그 값만으로 앱 사용자를 확정하지 않습니다.
-        // /me가 토큰을 검증해 확인한 사용자에 연결된 프로필을 화면의 사용자 상태로 사용합니다.
-        const response = await authAPIService.getCurrentUser();
+        // 브라우저에 세션이 남아 있어도 그것만 믿지 않고, 서버가 토큰을 검증해 돌려준 프로필을 씁니다.
+        const profile = await userAPI.me();
         if (alive && ticket === generation) {
-          setUser(response.data.user);
+          setUser(profile);
           setAuthError("");
         }
       } catch (error) {
@@ -91,7 +91,7 @@ export const AuthProvider = ({ children }) => {
   }, [queryClient]);
   const login = async (credentials) => {
     try {
-      await authAPIService.login(credentials);
+      await authService.login(credentials);
     } catch (error) {
       // 가입 확인 대기 중에는 이메일 링크에 사용할 PKCE 검증값을 유지합니다.
       return { success: false, message: messageOf(error) };
@@ -106,7 +106,7 @@ export const AuthProvider = ({ children }) => {
   };
   const register = async (data) => {
     try {
-      const result = await authAPIService.register(data);
+      const result = await authService.register(data);
       if (result.session) await checkAuthStatus();
       return {
         success: true,
@@ -120,11 +120,10 @@ export const AuthProvider = ({ children }) => {
     }
   };
   const logout = async () => {
-    await authAPIService.logout();
+    await authService.logout();
     setUser(null);
     setAuthError("");
-    // [이론: 상태 정리] 캐시 삭제는 이전 사용자의 화면 데이터를 정리하는 처리입니다.
-    // 토큰의 갱신 자격 철회는 위에서 호출한 인증 서비스가 담당합니다.
+    // 이전 회원의 화면 데이터가 남지 않게 캐시를 비웁니다.
     queryClient.clear();
   };
   return (

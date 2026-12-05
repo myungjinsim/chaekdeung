@@ -30,6 +30,18 @@ publicApi.interceptors.response.use((response) => response, explain);
 export const messageOf = (error) => error?.userMessage || error?.message || "요청을 처리하지 못했습니다.";
 const data = (response) => response.data.data;
 
+// 회원: 내 프로필(토큰으로 확인), 프로필 수정, 탈퇴, 그리고 관리자용 회원 관리
+export const userAPI = {
+  // 지금 쓸 수 있는 로그인 방식(Google·네이버가 연결돼 있는지)
+  providers: () => publicApi.get("/api/auth/providers").then(data),
+  me: () => api.get("/api/auth/me").then((response) => response.data.data.user),
+  updateProfile: (payload) => api.put("/api/users/profile", payload),
+  deactivate: () => api.delete("/api/users/account"),
+  all: () => api.get("/api/users/all").then((response) => response.data.data.users),
+  setType: (userId, userType) => api.put(`/api/users/${userId}/type`, { userType }),
+  setActive: (userId, isActive) => api.put(`/api/users/${userId}/active`, { isActive }),
+};
+
 export const bookAPI = {
   list: (params) => publicApi.get("/api/books", { params }).then(data),
   popular: (limit = 10) => publicApi.get("/api/books/popular", { params: { limit } }).then(data),
