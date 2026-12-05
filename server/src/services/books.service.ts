@@ -59,11 +59,11 @@ export async function searchYes24(q: unknown) {
 
 // 상품번호로 공용 목록의 책을 찾고, 없으면 예스24에서 가져와 추가합니다.
 // 책 내용은 서버가 예스24에서 직접 읽은 값만 쓰므로, 회원이 꾸며 낸 책 정보를 넣을 수 없습니다.
-export async function ensureBookByGoodsNo(goodsNo: number, userId: string): Promise<BookRow> {
+export async function ensureBookByGoodsNo(goodsNo: number): Promise<BookRow> {
   const existing = await books.findBookByGoodsNo(goodsNo);
   if (existing) return existing;
   const book = await yes24.loadBook(goodsNo);
-  const { data, error } = await books.insertBook({ ...book, created_by: userId });
+  const { data, error } = await books.insertBook(book);
   if (error) {
     // 두 사람이 같은 책을 동시에 처음 꽂은 경우: 먼저 들어간 행을 씁니다.
     if (error.code === "23505") {

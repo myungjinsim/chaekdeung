@@ -76,7 +76,7 @@ export async function addToShelf(value: unknown, user: AppUser, accessToken: str
   const status = statusField(input.status, "to_read");
   let bookId: number;
   if (input.goodsNo !== undefined) {
-    bookId = Number((await ensureBookByGoodsNo(goodsNoField(input.goodsNo), user.id)).id);
+    bookId = Number((await ensureBookByGoodsNo(goodsNoField(input.goodsNo))).id);
   } else if (input.bookId !== undefined) {
     bookId = numericId(input.bookId);
     if (!(await bookExists(bookId))) throw new HttpError(404, "책을 찾을 수 없습니다.");

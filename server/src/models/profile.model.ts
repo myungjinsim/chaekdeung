@@ -25,17 +25,17 @@ export async function findActiveProfileId(userId: string) {
 export async function findAllProfiles() {
   return dataOf(await getSupabase().from("profiles").select("*").order("created_at", { ascending: false })) ?? [];
 }
-// 요청자의 토큰으로 고칩니다. RLS가 본인 행만, 열 권한이 이름·아바타만 허용합니다.
-export async function updateProfileAs(accessToken: string, userId: string, update: Partial<Pick<ProfileRow, "name" | "avatar">>) {
+// 요청자의 토큰으로 고칩니다. RLS가 본인 행만, 열 권한이 이름만 허용합니다.
+export async function updateProfileAs(accessToken: string, userId: string, update: Pick<ProfileRow, "name">) {
   return dataOf(await getUserSupabase(accessToken).from("profiles").update(update).eq("id", userId).select("*").maybeSingle());
 }
 // 아래 셋은 서버 전용 DB 함수입니다(마지막 관리자 보호 같은 규칙은 함수 안에 있습니다).
 export async function setUserType(userId: string, userType: "user" | "admin") {
-  return dataOf(await getSupabase().rpc("set_chaekdeung_user_type", { p_user_id: userId, p_user_type: userType }))![0];
+  return dataOf(await getSupabase().rpc("chaekdeung_set_user_type", { p_user_id: userId, p_user_type: userType }))![0];
 }
 export async function setUserActive(userId: string, active: boolean) {
-  return dataOf(await getSupabase().rpc("set_chaekdeung_user_active", { p_user_id: userId, p_active: active }))![0];
+  return dataOf(await getSupabase().rpc("chaekdeung_set_user_active", { p_user_id: userId, p_active: active }))![0];
 }
 export async function deactivateAccount(userId: string) {
-  dataOf(await getSupabase().rpc("deactivate_chaekdeung_account", { p_user_id: userId }));
+  dataOf(await getSupabase().rpc("chaekdeung_deactivate_account", { p_user_id: userId }));
 }

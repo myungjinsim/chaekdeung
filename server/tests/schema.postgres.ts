@@ -279,14 +279,14 @@ test("RLS: 프로필은 본인 것만 읽고 이름만 고칠 수 있으며 역�
 });
 test("브라우저 역할은 관리용 함수를 직접 부를 수 없다", async () => {
   const calls = [
-    ["select public.set_chaekdeung_user_type($1,'admin')", [memberA]],
-    ["select public.set_chaekdeung_user_active($1,false)", [adminId]],
+    ["select public.chaekdeung_set_user_type($1,'admin')", [memberA]],
+    ["select public.chaekdeung_set_user_active($1,false)", [adminId]],
     ["select public.chaekdeung_shelf_view($1, null)", [memberB]],
     ["select public.chaekdeung_random_shelf(null, null, 1)", []],
     ["select public.chaekdeung_followed_shelves($1)", [memberB]],
-    ["select public.create_recommendation($1,$2,1,'메모')", [memberB, memberA]],
-    ["select public.decide_recommendation(1,$1,'shelve')", [memberA]],
-    ["select public.approve_spine_submission(1,$1,'')", [adminId]],
+    ["select public.chaekdeung_create_recommendation($1,$2,1,'메모')", [memberB, memberA]],
+    ["select public.chaekdeung_decide_recommendation(1,$1,'shelve')", [memberA]],
+    ["select public.chaekdeung_approve_spine_submission(1,$1,'')", [adminId]],
     ["select * from public.chaekdeung_popular_books(5)", []],
   ] as const;
   for (const role of [null, memberA]) {
@@ -295,19 +295,19 @@ test("브라우저 역할은 관리용 함수를 직접 부를 수 없다", asyn
   }
 });
 test("마지막 관리자는 권한을 해제하거나 정지할 수 없고, 정지된 회원은 쓸 수 없으며 그 책장은 보이지 않는다", async () => {
-  await assert.rejects(db.query("select public.set_chaekdeung_user_type($1,'user')", [adminId]), /LAST_ADMIN/);
-  await assert.rejects(db.query("select public.set_chaekdeung_user_active($1,false)", [adminId]), /LAST_ADMIN/);
-  await assert.rejects(db.query("select public.deactivate_chaekdeung_account($1)", [adminId]), /LAST_ADMIN/);
+  await assert.rejects(db.query("select public.chaekdeung_set_user_type($1,'user')", [adminId]), /LAST_ADMIN/);
+  await assert.rejects(db.query("select public.chaekdeung_set_user_active($1,false)", [adminId]), /LAST_ADMIN/);
+  await assert.rejects(db.query("select public.chaekdeung_deactivate_account($1)", [adminId]), /LAST_ADMIN/);
   await shelve(memberA);
   assert.equal((await shelfView(memberA))!.owner_name, "회원A");
-  await db.query("select public.set_chaekdeung_user_active($1,false)", [memberA]);
+  await db.query("select public.chaekdeung_set_user_active($1,false)", [memberA]);
   assert.equal(await shelfView(memberA), null);
-  await assert.rejects(db.query("select public.set_chaekdeung_user_type($1,'admin')", [memberA]), /INACTIVE_USER/);
+  await assert.rejects(db.query("select public.chaekdeung_set_user_type($1,'admin')", [memberA]), /INACTIVE_USER/);
   await actAs(memberA);
   await assert.rejects(db.query("insert into public.shelf_items(book_id) values ($1)", [spinelessId]), { code: "42501" });
   assert.equal(await affected("update public.shelf_items set status='done'"), 0);
   await db.exec("reset role");
-  await db.query("select public.set_chaekdeung_user_active($1,true)", [memberA]);
+  await db.query("select public.chaekdeung_set_user_active($1,true)", [memberA]);
   assert.equal((await shelfView(memberA))!.items.length, 1);
 });
 
@@ -331,7 +331,7 @@ test("무작위 책장은 책이 3권 이상인 책장에서만 뽑으며, 본�
   const titles = await rowsOf<{ id: number }>("select id from public.books order by id limit 4");
   for (const user of [memberA, memberB, memberC]) for (const { id } of titles.slice(0, 3)) await shelve(user, id);
   await shelve(adminId, titles[0].id); // 1권뿐이라 대상이 아님
-  await db.query("select public.set_chaekdeung_user_active($1,false)", [memberC]);
+  await db.query("select public.chaekdeung_set_user_active($1,false)", [memberC]);
   const pick = async (user: string | null, lastSeen: string | null) =>
     (await rowsOf<{ owner: string | null }>("select public.chaekdeung_random_shelf($1,$2,3) as owner", [user, lastSeen]))[0].owner;
   const seen = new Set<string | null>();
@@ -374,7 +374,7 @@ test("팔로우한 책장 모아 보기: 책장마다 주인과 책이 나오고
   assert.equal(view.follower_count, 1);
   assert.ok(view.viewer_follow_id);
   assert.equal((await shelfView(memberB, memberC))!.viewer_follow_id, null);
-  await db.query("select public.set_chaekdeung_user_active($1,false)", [memberB]);
+  await db.query("select public.chaekdeung_set_user_active($1,false)", [memberB]);
   assert.deepEqual(await list(), []);
 });
 
@@ -384,7 +384,7 @@ test("팔로우한 책장 모아 보기: 책장마다 주인과 책이 나오고
 async function recommend(recommender = memberB, owner = memberA, book = bookId, memo = "꼭 읽어 보세요") {
   await db.exec("reset role");
   return (
-    await rowsOf<{ id: number; status: string }>("select * from public.create_recommendation($1,$2,$3,$4)", [owner, recommender, book, memo])
+    await rowsOf<{ id: number; status: string }>("select * from public.chaekdeung_create_recommendation($1,$2,$3,$4)", [owner, recommender, book, memo])
   )[0];
 }
 test("추천: 자기 책장·이미 꽂힌 책·같은 책 중복은 안 되고, 한 책장에 대기 중 추천은 3권까지다", async () => {
@@ -435,15 +435,15 @@ test("남의 책장에서 방문자는 누가 놓고 갔는지만 보고, 메모
 });
 test("꽂기: 책장 추가·추천 상태·추천 연결이 함께 바뀌고, 다시 눌러도 책이 두 번 꽂히지 않는다", async () => {
   const { id } = await recommend();
-  const first = await rowsOf<{ status: string; decided_at: string | null }>("select * from public.decide_recommendation($1,$2,'shelve')", [id, memberA]);
+  const first = await rowsOf<{ status: string; decided_at: string | null }>("select * from public.chaekdeung_decide_recommendation($1,$2,'shelve')", [id, memberA]);
   assert.equal(first[0].status, "shelved");
   assert.ok(first[0].decided_at);
-  const second = await rowsOf<{ status: string }>("select * from public.decide_recommendation($1,$2,'shelve')", [id, memberA]);
+  const second = await rowsOf<{ status: string }>("select * from public.chaekdeung_decide_recommendation($1,$2,'shelve')", [id, memberA]);
   assert.equal(second[0].status, "shelved");
   const items = await rowsOf<{ status: string; recommendation_id: number }>("select * from public.shelf_items where user_id=$1", [memberA]);
   assert.equal(items.length, 1);
   assert.deepEqual([items[0].status, Number(items[0].recommendation_id)], ["to_read", id]);
-  await assert.rejects(db.query("select * from public.decide_recommendation($1,$2,'return')", [id, memberA]), /RECOMMENDATION_NOT_PENDING/);
+  await assert.rejects(db.query("select * from public.chaekdeung_decide_recommendation($1,$2,'return')", [id, memberA]), /RECOMMENDATION_NOT_PENDING/);
   const shelf = (await shelfView(memberA))!;
   assert.equal(shelf.items[0].recommended_by_name, "회원B");
   assert.equal(shelf.recommendations.length, 0);
@@ -452,15 +452,15 @@ test("결정은 책장 주인만 할 수 있다: 쓴 사람·다른 회원·관�
   const { id } = await recommend();
   for (const other of [memberB, memberC, adminId])
     for (const action of ["shelve", "return"])
-      await assert.rejects(db.query("select * from public.decide_recommendation($1,$2,$3)", [id, other, action]), /NOT_SHELF_OWNER/);
+      await assert.rejects(db.query("select * from public.chaekdeung_decide_recommendation($1,$2,$3)", [id, other, action]), /NOT_SHELF_OWNER/);
   assert.equal((await rowsOf<{ status: string }>("select status from public.recommendations where id=$1", [id]))[0].status, "pending");
   assert.equal((await rowsOf("select 1 from public.shelf_items where user_id=$1", [memberA])).length, 0);
-  await assert.rejects(db.query("select * from public.decide_recommendation(99999,$1,'shelve')", [memberA]), /RECOMMENDATION_NOT_FOUND/);
-  await assert.rejects(db.query("select * from public.decide_recommendation($1,$2,'burn')", [id, memberA]), { code: "23514" });
+  await assert.rejects(db.query("select * from public.chaekdeung_decide_recommendation(99999,$1,'shelve')", [memberA]), /RECOMMENDATION_NOT_FOUND/);
+  await assert.rejects(db.query("select * from public.chaekdeung_decide_recommendation($1,$2,'burn')", [id, memberA]), { code: "23514" });
 });
 test("돌려보내기는 상태만 바꾸고 책장은 그대로다", async () => {
   const { id } = await recommend();
-  const [returned] = await rowsOf<{ status: string }>("select * from public.decide_recommendation($1,$2,'return')", [id, memberA]);
+  const [returned] = await rowsOf<{ status: string }>("select * from public.chaekdeung_decide_recommendation($1,$2,'return')", [id, memberA]);
   assert.equal(returned.status, "returned");
   assert.equal((await rowsOf("select 1 from public.shelf_items where user_id=$1", [memberA])).length, 0);
   // 돌려보낸 뒤에는 같은 책을 다시 추천할 수 있다
@@ -470,14 +470,14 @@ test("꽂기 도중 실패하면 책장에 넣은 책도 함께 취소된다(트
   const { id } = await recommend();
   await db.exec(`create function public.fail_now() returns trigger language plpgsql as $$ begin raise exception 'forced failure'; end $$;
     create trigger fail_now before update on public.recommendations for each row execute function public.fail_now();`);
-  await assert.rejects(db.query("select * from public.decide_recommendation($1,$2,'shelve')", [id, memberA]), /forced failure/);
+  await assert.rejects(db.query("select * from public.chaekdeung_decide_recommendation($1,$2,'shelve')", [id, memberA]), /forced failure/);
   assert.equal((await rowsOf("select 1 from public.shelf_items where user_id=$1", [memberA])).length, 0);
   assert.equal((await rowsOf<{ status: string }>("select status from public.recommendations where id=$1", [id]))[0].status, "pending");
 });
 test("주인이 그 사이 같은 책을 직접 꽂았어도 꽂기는 한 권만 남기고 추천 연결을 붙인다", async () => {
   const { id } = await recommend();
   const itemId = await shelve(memberA, bookId, "reading");
-  await db.query("select * from public.decide_recommendation($1,$2,'shelve')", [id, memberA]);
+  await db.query("select * from public.chaekdeung_decide_recommendation($1,$2,'shelve')", [id, memberA]);
   const items = await rowsOf<{ id: number; status: string; recommendation_id: number }>("select * from public.shelf_items where user_id=$1", [memberA]);
   assert.equal(items.length, 1);
   assert.deepEqual([items[0].id, items[0].status, Number(items[0].recommendation_id)], [itemId, "reading", id]);
@@ -527,7 +527,7 @@ test("승인하면 책의 책등 정보·제보 상태·처리자가 함께 바�
   const first = await submitSpine(memberA, "1");
   const second = await submitSpine(memberB, "2");
   const [book] = await rowsOf<{ has_spine: boolean; spine_url: string; spine_width_px: number; spine_height_px: number; spine_submitted_by: string }>(
-    "select * from public.approve_spine_submission($1,$2,$3)",
+    "select * from public.chaekdeung_approve_spine_submission($1,$2,$3)",
     [first, adminId, publicUrl(spinelessId, "1")],
   );
   assert.deepEqual(
@@ -541,27 +541,27 @@ test("승인하면 책의 책등 정보·제보 상태·처리자가 함께 바�
   assert.ok(submissions.every((row) => row.reviewed_at));
   assert.match(submissions[1].reject_reason, /먼저 승인/);
   // 다시 눌러도 같은 책을 돌려주고, 이미 반려된 제보는 승인할 수 없다
-  const again = await rowsOf<{ spine_url: string }>("select * from public.approve_spine_submission($1,$2,$3)", [first, adminId, publicUrl(spinelessId, "9")]);
+  const again = await rowsOf<{ spine_url: string }>("select * from public.chaekdeung_approve_spine_submission($1,$2,$3)", [first, adminId, publicUrl(spinelessId, "9")]);
   assert.equal(again[0].spine_url, publicUrl(spinelessId, "1"));
-  await assert.rejects(db.query("select * from public.approve_spine_submission($1,$2,$3)", [second, adminId, publicUrl(spinelessId, "2")]), /SUBMISSION_NOT_PENDING/);
+  await assert.rejects(db.query("select * from public.chaekdeung_approve_spine_submission($1,$2,$3)", [second, adminId, publicUrl(spinelessId, "2")]), /SUBMISSION_NOT_PENDING/);
 });
 test("관리자가 아니면 승인할 수 없다", async () => {
   await shelve(memberA, spinelessId);
   const id = await submitSpine(memberA);
   for (const other of [memberA, memberB])
-    await assert.rejects(db.query("select * from public.approve_spine_submission($1,$2,$3)", [id, other, publicUrl(spinelessId)]), /REVIEWER_NOT_ADMIN/);
-  await db.query("select public.set_chaekdeung_user_type($1,'admin')", [memberB]);
-  await db.query("select public.set_chaekdeung_user_active($1,false)", [memberB]);
-  await assert.rejects(db.query("select * from public.approve_spine_submission($1,$2,$3)", [id, memberB, publicUrl(spinelessId)]), /REVIEWER_NOT_ADMIN/);
+    await assert.rejects(db.query("select * from public.chaekdeung_approve_spine_submission($1,$2,$3)", [id, other, publicUrl(spinelessId)]), /REVIEWER_NOT_ADMIN/);
+  await db.query("select public.chaekdeung_set_user_type($1,'admin')", [memberB]);
+  await db.query("select public.chaekdeung_set_user_active($1,false)", [memberB]);
+  await assert.rejects(db.query("select * from public.chaekdeung_approve_spine_submission($1,$2,$3)", [id, memberB, publicUrl(spinelessId)]), /REVIEWER_NOT_ADMIN/);
   assert.equal((await rowsOf<{ has_spine: boolean }>("select has_spine from public.books where id=$1", [spinelessId]))[0].has_spine, false);
-  await assert.rejects(db.query("select * from public.approve_spine_submission(99999,$1,$2)", [adminId, publicUrl(spinelessId)]), /SUBMISSION_NOT_FOUND/);
+  await assert.rejects(db.query("select * from public.chaekdeung_approve_spine_submission(99999,$1,$2)", [adminId, publicUrl(spinelessId)]), /SUBMISSION_NOT_FOUND/);
 });
 test("승인 도중 실패하면 책의 책등 정보도 함께 취소된다(트랜잭션)", async () => {
   await shelve(memberA, spinelessId);
   const id = await submitSpine(memberA);
   await db.exec(`create function public.fail_now() returns trigger language plpgsql as $$ begin raise exception 'forced failure'; end $$;
     create trigger fail_now before update on public.spine_submissions for each row execute function public.fail_now();`);
-  await assert.rejects(db.query("select * from public.approve_spine_submission($1,$2,$3)", [id, adminId, publicUrl(spinelessId)]), /forced failure/);
+  await assert.rejects(db.query("select * from public.chaekdeung_approve_spine_submission($1,$2,$3)", [id, adminId, publicUrl(spinelessId)]), /forced failure/);
   const [book] = await rowsOf<{ has_spine: boolean; spine_url: string; spine_submitted_by: string | null }>("select * from public.books where id=$1", [spinelessId]);
   assert.deepEqual([book.has_spine, book.spine_url, book.spine_submitted_by], [false, "", null]);
   assert.equal((await rowsOf<{ status: string }>("select status from public.spine_submissions where id=$1", [id]))[0].status, "pending");
@@ -569,7 +569,7 @@ test("승인 도중 실패하면 책의 책등 정보도 함께 취소된다(트
 test("승인할 때 넘긴 주소가 우리 저장소의 공개 폴더가 아니면 DB가 거절하고 아무것도 바뀌지 않는다", async () => {
   await shelve(memberA, spinelessId);
   const id = await submitSpine(memberA);
-  await assert.rejects(db.query("select * from public.approve_spine_submission($1,$2,'https://evil.example/spine.jpg')", [id, adminId]), { code: "23514" });
+  await assert.rejects(db.query("select * from public.chaekdeung_approve_spine_submission($1,$2,'https://evil.example/spine.jpg')", [id, adminId]), { code: "23514" });
   assert.equal((await rowsOf<{ status: string }>("select status from public.spine_submissions where id=$1", [id]))[0].status, "pending");
 });
 
@@ -588,8 +588,8 @@ test("인기 TOP은 많이 꽂힌 순서이고, 정지된 회원의 책장은 �
   let top = await rowsOf<{ book_id: number; shelf_count: number; done_count: number; review_count: number }>("select * from public.chaekdeung_popular_books(10)");
   assert.deepEqual(top.map((row) => [Number(row.book_id), Number(row.shelf_count), Number(row.done_count), Number(row.review_count)]), [[first, 3, 1, 1], [second, 2, 1, 0]]);
   await db.exec("reset role");
-  await db.query("select public.set_chaekdeung_user_active($1,false)", [memberC]);
-  await db.query("select public.set_chaekdeung_user_active($1,false)", [memberB]);
+  await db.query("select public.chaekdeung_set_user_active($1,false)", [memberC]);
+  await db.query("select public.chaekdeung_set_user_active($1,false)", [memberB]);
   top = await rowsOf("select * from public.chaekdeung_popular_books(1)");
   assert.deepEqual(top.map((row) => [Number(row.book_id), Number(row.shelf_count)]), [[first, 1]]);
 });

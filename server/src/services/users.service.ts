@@ -8,14 +8,10 @@ export async function getAllUsers() {
   return (await profiles.findAllProfiles()).map(profileResponse);
 }
 // 프로필 수정은 요청자의 토큰으로 보냅니다. RLS가 본인 행만 허용하고,
-// 열 권한이 이름·아바타만 허용하므로 역할(user_type)이나 활성 여부는 바꿀 수 없습니다.
+// 열 권한이 이름만 허용하므로 역할(user_type)이나 활성 여부는 바꿀 수 없습니다.
 export async function updateProfile(id: string, body: unknown, accessToken: string) {
-  const input = objectBody(body);
-  const update: { name?: string; avatar?: string } = {};
-  if (input.name !== undefined) update.name = textField(input.name, "name", true, 80);
-  if (input.avatar !== undefined) update.avatar = textField(input.avatar, "avatar");
-  if (!Object.keys(update).length) throw new HttpError(400, "수정할 이름 또는 아바타를 입력하세요.");
-  const row = await profiles.updateProfileAs(accessToken, id, update);
+  const name = textField(objectBody(body).name, "name", true, 80);
+  const row = await profiles.updateProfileAs(accessToken, id, { name });
   if (!row) throw new HttpError(403, "본인 프로필만 수정할 수 있습니다.");
   return profileResponse(row);
 }

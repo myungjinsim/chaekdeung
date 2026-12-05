@@ -93,7 +93,7 @@ async function main() {
       if (signedIn.error) throw signedIn.error;
       tokens[role] = signedIn.data.session!.access_token;
     }
-    const roleChange = await service.rpc("set_chaekdeung_user_type", { p_user_id: ids.admin, p_user_type: "admin" });
+    const roleChange = await service.rpc("chaekdeung_set_user_type", { p_user_id: ids.admin, p_user_type: "admin" });
     if (roleChange.error) throw roleChange.error;
     const me = await api("GET", "/api/auth/me", tokens.a);
     check("이메일·비밀번호로 로그인하고 내 정보를 받는다", me.status === 200 && me.body.data.user.name === "검증 회원A" && me.body.data.user.userType === "user");

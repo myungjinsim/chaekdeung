@@ -7,7 +7,7 @@ import { dataOf, getSupabase, getUserSupabase } from "../config/supabase";
 export async function createRecommendation(input: { ownerId: string; recommenderId: string; bookId: number; memo: string }) {
   return (
     dataOf(
-      await getSupabase().rpc("create_recommendation", {
+      await getSupabase().rpc("chaekdeung_create_recommendation", {
         p_owner_id: input.ownerId,
         p_recommender_id: input.recommenderId,
         p_book_id: input.bookId,
@@ -19,7 +19,7 @@ export async function createRecommendation(input: { ownerId: string; recommender
 export async function decideRecommendation(id: number, ownerId: string, action: "shelve" | "return") {
   return (
     dataOf(
-      await getSupabase().rpc("decide_recommendation", { p_recommendation_id: id, p_owner_id: ownerId, p_action: action }),
+      await getSupabase().rpc("chaekdeung_decide_recommendation", { p_recommendation_id: id, p_owner_id: ownerId, p_action: action }),
     ) ?? []
   );
 }

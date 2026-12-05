@@ -5,7 +5,6 @@ export function profileResponse(row: ProfileRow) {
     id: row.id,
     email: row.email,
     name: row.name,
-    avatar: row.avatar,
     provider: row.provider,
     userType: row.user_type,
     isActive: row.is_active,

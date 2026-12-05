@@ -145,7 +145,7 @@ async function main() {
     );
     if (member.admin)
       must(
-        await db.rpc("set_chaekdeung_user_type", {
+        await db.rpc("chaekdeung_set_user_type", {
           p_user_id: created.data.user.id,
           p_user_type: "admin",
         }),
@@ -288,7 +288,7 @@ async function main() {
       continue;
     }
     const created = must(
-      await db.rpc("create_recommendation", {
+      await db.rpc("chaekdeung_create_recommendation", {
         p_owner_id: id(owner),
         p_recommender_id: id(recommender),
         p_book_id: found,
@@ -298,7 +298,7 @@ async function main() {
     );
     if (shelved)
       must(
-        await db.rpc("decide_recommendation", {
+        await db.rpc("chaekdeung_decide_recommendation", {
           p_recommendation_id: Number(created![0].id),
           p_owner_id: id(owner),
           p_action: "shelve",

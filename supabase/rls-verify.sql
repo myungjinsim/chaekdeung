@@ -107,15 +107,15 @@ begin
     reset role;
 
     -- 6) 추천: B가 A의 책장에 놓고, 메모는 제3자(관리자가 아닌 다른 회원)에게 보이지 않으며, 결정은 A만
-    select id into rec from public.create_recommendation(member_a, member_b,
+    select id into rec from public.chaekdeung_create_recommendation(member_a, member_b,
       (select id from public.books where id not in (book, bare_book) order by id limit 1), 'RLS 검증 메모');
     begin
-      perform public.decide_recommendation(rec, member_b, 'shelve');
+      perform public.chaekdeung_decide_recommendation(rec, member_b, 'shelve');
       step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원B','action','남의 책장에 추천을 대신 꽂기','expected','차단','actual','허용됨','pass',false);
     exception when insufficient_privilege then
       step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원B','action','남의 책장에 추천을 대신 꽂기','expected','차단','actual','차단 (NOT_SHELF_OWNER)','pass',true);
     end;
-    select status into txt from public.decide_recommendation(rec, member_a, 'shelve');
+    select status into txt from public.chaekdeung_decide_recommendation(rec, member_a, 'shelve');
     select count(*) into n from public.shelf_items where user_id=member_a and recommendation_id=rec;
     step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원A','action','추천받은 책 꽂기 (한 트랜잭션)','expected','추천 shelved + 책장 1권','actual','추천 '||txt||' + 책장 '||n||'권','pass',txt='shelved' and n=1);
     set local role authenticated;
@@ -136,13 +136,13 @@ begin
     end;
     reset role;
     begin
-      perform public.approve_spine_submission(spine, member_a,
+      perform public.chaekdeung_approve_spine_submission(spine, member_a,
         'https://example.supabase.co/storage/v1/object/public/spines/'||bare_book||'/00000000-0000-4000-8000-0000000000aa.jpg');
       step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원A','action','자기 제보를 직접 승인','expected','차단','actual','허용됨','pass',false);
     exception when insufficient_privilege then
       step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원A','action','자기 제보를 직접 승인','expected','차단','actual','차단 (REVIEWER_NOT_ADMIN)','pass',true);
     end;
-    perform public.approve_spine_submission(spine, admin_id,
+    perform public.chaekdeung_approve_spine_submission(spine, admin_id,
       'https://example.supabase.co/storage/v1/object/public/spines/'||bare_book||'/00000000-0000-4000-8000-0000000000aa.jpg');
     select count(*) into n from public.books b join public.spine_submissions s on s.book_id=b.id
       where b.id=bare_book and b.has_spine and b.spine_submitted_by=member_a and s.status='approved' and s.reviewed_by=admin_id;

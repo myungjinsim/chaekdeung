@@ -19,7 +19,7 @@ async function main() {
     throw new Error(
       "해당 이메일의 프로필 한 개가 필요합니다. 먼저 회원가입하세요.",
     );
-  const result = await db.rpc("set_chaekdeung_user_type", {
+  const result = await db.rpc("chaekdeung_set_user_type", {
     p_user_id: data[0].id,
     p_user_type: role,
   });

@@ -3,7 +3,6 @@ export type ProfileRow = {
   id: string;
   email: string;
   name: string;
-  avatar: string;
   provider: string;
   user_type: "user" | "admin";
   is_active: boolean;
@@ -28,7 +27,6 @@ export type BookRow = {
   spine_height_px: number | null;
   spine_submitted_by: string | null;
   color: string;
-  created_by: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -161,15 +159,15 @@ export interface Database {
     };
     Views: Record<never, never>;
     Functions: {
-      set_chaekdeung_user_type: {
+      chaekdeung_set_user_type: {
         Args: { p_user_id: string; p_user_type: string };
         Returns: ProfileRow[];
       };
-      set_chaekdeung_user_active: {
+      chaekdeung_set_user_active: {
         Args: { p_user_id: string; p_active: boolean };
         Returns: ProfileRow[];
       };
-      deactivate_chaekdeung_account: {
+      chaekdeung_deactivate_account: {
         Args: { p_user_id: string };
         Returns: undefined;
       };
@@ -193,15 +191,15 @@ export interface Database {
         Args: { p_book_ids: number[] };
         Returns: BookStatsRow[];
       };
-      create_recommendation: {
+      chaekdeung_create_recommendation: {
         Args: { p_owner_id: string; p_recommender_id: string; p_book_id: number; p_memo: string };
         Returns: RecommendationRow[];
       };
-      decide_recommendation: {
+      chaekdeung_decide_recommendation: {
         Args: { p_recommendation_id: number; p_owner_id: string; p_action: string };
         Returns: RecommendationRow[];
       };
-      approve_spine_submission: {
+      chaekdeung_approve_spine_submission: {
         Args: { p_submission_id: number; p_reviewer_id: string; p_spine_url: string };
         Returns: BookRow[];
       };

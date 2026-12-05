@@ -2,6 +2,27 @@
 -- Supabase SQL Editor에서 이 파일 전체를 실행합니다. 여러 번 실행해도 기존 데이터는 지워지지 않습니다.
 begin;
 
+--
+-- 표 8개
+--   profiles           회원의 앱 프로필(닉네임, 역할, 활성 여부). Auth 계정과 같은 UUID를 씁니다.
+--   books              모두가 함께 쓰는 책 목록(예스24에서 가져온 책 정보와 책등 사진).
+--   recommendations    남의 책장에 놓고 간 책 추천과 메모. 책장 주인이 꽂거나 돌려보냅니다.
+--   shelf_items        회원이 책장에 꽂은 책(읽기 상태, 다 읽은 날, 어디서 발견했는지).
+--   reviews            꽂은 책에 쓴 감상평(책마다 한 편).
+--   review_likes       감상평 좋아요(한 사람이 한 감상평에 한 번).
+--   shelf_follows      책장 팔로우(팔로우하는 사람 → 책장 주인).
+--   spine_submissions  책등 사진 제보. 관리자가 승인하거나 반려합니다.
+--
+-- 관계
+--   profiles 1 ─ N shelf_items N ─ 1 books        회원이 책을 꽂는다(같은 책은 한 번만)
+--   shelf_items 1 ─ 0..1 reviews                  꽂은 책에만 감상평을 쓴다(책을 빼면 함께 지워짐)
+--   reviews 1 ─ N review_likes N ─ 1 profiles     좋아요
+--   profiles N ─ N profiles (shelf_follows)       팔로우하는 사람과 책장 주인
+--   recommendations                               놓고 간 사람 → 책장 주인, 책 한 권. 꽂으면 shelf_items.recommendation_id로 이어짐
+--   spine_submissions                             제보한 사람 → 책 한 권. 승인되면 books의 책등 사진이 바뀜
+--
+-- 파일 순서: 1 표 → 2 관계를 돕는 색인 → 3 함수(자동 처리 / 서버 전용) → 4 RLS → 5 표·열 권한 → 6 저장소
+
 -- ============================================================================
 -- 1. 표
 -- ============================================================================
@@ -12,7 +33,6 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text not null default '',
   name text not null,
-  avatar text not null default '',
   provider text not null default 'email',
   user_type text not null default 'user' check (user_type in ('user','admin')),
   is_active boolean not null default true,
@@ -48,7 +68,6 @@ create table if not exists public.books (
   -- 책등 사진을 제보해 승인받은 회원(예스24 사진이면 비어 있음)
   spine_submitted_by uuid references public.profiles(id) on delete set null,
   color text not null default '#8a8f98' check (color ~ '^#[0-9a-f]{6}$'),
-  created_by uuid references public.profiles(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint chaekdeung_book_spine check (not has_spine or (spine_url <> '' and spine_width_px is not null and spine_height_px is not null))
@@ -151,6 +170,9 @@ create table if not exists public.spine_submissions (
 create unique index if not exists chaekdeung_spine_pending_once
   on public.spine_submissions(book_id, submitter_id) where status = 'pending';
 
+-- ============================================================================
+-- 2. 관계를 돕는 색인 (자주 쓰는 조회 조건)
+-- ============================================================================
 create index if not exists chaekdeung_shelf_items_user on public.shelf_items(user_id, status);
 create index if not exists chaekdeung_shelf_items_book on public.shelf_items(book_id);
 create index if not exists chaekdeung_reviews_book on public.reviews(book_id, created_at desc);
@@ -164,7 +186,7 @@ create index if not exists chaekdeung_spine_submitter on public.spine_submission
 create index if not exists chaekdeung_books_created on public.books(created_at desc);
 
 -- ============================================================================
--- 2. 자동 처리(트리거)
+-- 3-1. 함수: 자동 처리(트리거)
 -- ============================================================================
 create or replace function public.chaekdeung_touch_updated_at() returns trigger
 language plpgsql set search_path='' as $$
@@ -231,12 +253,11 @@ create trigger chaekdeung_review_likes_count after insert or delete on public.re
 create or replace function public.chaekdeung_handle_new_user() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
-  insert into public.profiles(id, email, name, avatar, provider)
+  insert into public.profiles(id, email, name, provider)
   values (
     new.id,
     coalesce(new.email, ''),
     left(coalesce(nullif(btrim(new.raw_user_meta_data->>'name'), ''), nullif(btrim(new.raw_user_meta_data->>'full_name'), ''), '독자'), 80),
-    coalesce(new.raw_user_meta_data->>'avatar_url', ''),
     coalesce(new.raw_app_meta_data->>'provider', 'email')
   )
   on conflict (id) do nothing;
@@ -247,20 +268,20 @@ create trigger chaekdeung_auth_user_created after insert on auth.users
   for each row execute function public.chaekdeung_handle_new_user();
 
 -- 이 파일을 실행하기 전에 가입한 계정에도 프로필을 만들어 줍니다.
-insert into public.profiles(id, email, name, avatar, provider)
+insert into public.profiles(id, email, name, provider)
 select id, coalesce(email, ''),
   left(coalesce(nullif(btrim(raw_user_meta_data->>'name'), ''), nullif(btrim(raw_user_meta_data->>'full_name'), ''), '독자'), 80),
-  coalesce(raw_user_meta_data->>'avatar_url', ''), coalesce(raw_app_meta_data->>'provider', 'email')
+  coalesce(raw_app_meta_data->>'provider', 'email')
 from auth.users on conflict (id) do nothing;
 
 -- ============================================================================
--- 3. 서버만 부르는 함수 (service_role 전용)
+-- 3-2. 함수: 서버만 부르는 함수 (service_role 전용)
 --   브라우저 역할(anon·authenticated)은 아래 함수를 직접 부를 수 없습니다.
 --   Express가 토큰을 검증한 뒤, 검증된 사용자 ID를 인자로 넘겨 부릅니다.
 -- ============================================================================
 
 -- 역할 변경과 계정 정지는 같은 표 잠금으로 "마지막 관리자" 검사를 순서대로 처리합니다.
-create or replace function public.set_chaekdeung_user_type(p_user_id uuid, p_user_type text)
+create or replace function public.chaekdeung_set_user_type(p_user_id uuid, p_user_type text)
 returns setof public.profiles language plpgsql security invoker set search_path='' as $$
 declare target public.profiles;
 begin
@@ -277,7 +298,7 @@ begin
 end $$;
 
 -- 계정 정지·해제(관리자) 또는 본인 탈퇴에 씁니다. 정지된 계정의 책장은 남에게 보이지 않습니다.
-create or replace function public.set_chaekdeung_user_active(p_user_id uuid, p_active boolean)
+create or replace function public.chaekdeung_set_user_active(p_user_id uuid, p_active boolean)
 returns setof public.profiles language plpgsql security invoker set search_path='' as $$
 declare target public.profiles;
 begin
@@ -291,10 +312,10 @@ begin
   return query update public.profiles set is_active = p_active where id = p_user_id returning *;
 end $$;
 
-create or replace function public.deactivate_chaekdeung_account(p_user_id uuid)
+create or replace function public.chaekdeung_deactivate_account(p_user_id uuid)
 returns void language plpgsql security invoker set search_path='' as $$
 begin
-  perform public.set_chaekdeung_user_active(p_user_id, false);
+  perform public.chaekdeung_set_user_active(p_user_id, false);
 end $$;
 
 -- [인기 TOP] 가장 많이 꽂힌 책. 누가 꽂았는지는 내보내지 않고 권수만 셉니다.
@@ -417,7 +438,7 @@ $$;
 -- [추천 놓고 가기] 규칙을 한 곳에서 검사합니다: 자기 책장 불가, 이미 꽂힌 책 불가,
 -- 같은 책 대기 중 중복 불가, 한 사람이 한 책장에 대기 중 추천은 3권까지.
 -- 책장 주인의 프로필 행을 잠가 같은 책장에 대한 추천을 순서대로 처리하므로 한도를 동시에 넘길 수 없습니다.
-create or replace function public.create_recommendation(
+create or replace function public.chaekdeung_create_recommendation(
   p_owner_id uuid, p_recommender_id uuid, p_book_id bigint, p_memo text)
 returns setof public.recommendations language plpgsql security invoker set search_path='' as $$
 begin
@@ -449,7 +470,7 @@ end $$;
 -- 꽂기: 책장에 '읽을 책'으로 추가 + 추천 상태 변경 + 누가 추천했는지 연결을 한 번에 처리합니다.
 -- 함수 한 번의 실행은 하나의 트랜잭션이므로 중간에 실패하면 모두 취소됩니다.
 -- 추천 행을 잠가(for update) 두 번 눌러도 책이 두 번 꽂히지 않고, 주인이 아닌 사람은 결정할 수 없습니다.
-create or replace function public.decide_recommendation(
+create or replace function public.chaekdeung_decide_recommendation(
   p_recommendation_id bigint, p_owner_id uuid, p_action text)
 returns setof public.recommendations language plpgsql security invoker set search_path='' as $$
 declare target public.recommendations;
@@ -488,7 +509,7 @@ end $$;
 -- 책의 책등 주소·유무 변경 + 제보 상태·처리한 관리자·시각 기록 + 같은 책의 다른 대기 제보 자동 반려를
 -- 한 번에 처리합니다. 중간에 실패하면 모두 취소됩니다.
 -- 제보 행과 책 행을 잠가(for update) 두 관리자가 동시에 눌러도 한 책에 두 사진이 승인되지 않습니다.
-create or replace function public.approve_spine_submission(
+create or replace function public.chaekdeung_approve_spine_submission(
   p_submission_id bigint, p_reviewer_id uuid, p_spine_url text)
 returns setof public.books language plpgsql security invoker set search_path='' as $$
 declare
@@ -555,7 +576,7 @@ create or replace function public.chaekdeung_is_admin() returns boolean
 language sql stable security definer set search_path='' as $$
   select exists (select 1 from public.profiles where id = (select auth.uid()) and is_active and user_type = 'admin');
 $$;
--- profiles: 본인 행만 읽고(관리자는 전체), 본인 이름·아바타만 고칩니다.
+-- profiles: 본인 행만 읽고(관리자는 전체), 본인 이름만 고칩니다.
 -- 역할·활성 여부는 열 권한으로 막고 서버 함수로만 바꿉니다.
 drop policy if exists chaekdeung_profiles_select on public.profiles;
 drop policy if exists chaekdeung_profiles_update on public.profiles;
@@ -708,7 +729,7 @@ grant usage on schema public to anon, authenticated, service_role;
 grant select on table public.books, public.reviews, public.shelf_items to anon, authenticated;
 
 grant select on table public.profiles to authenticated;
-grant update (name, avatar) on table public.profiles to authenticated;
+grant update (name) on table public.profiles to authenticated;
 
 grant update (title, author, publisher, published_on, page_count, width_mm, height_mm, thickness_mm, color)
   on table public.books to authenticated;
@@ -747,23 +768,23 @@ grant usage, select, update on sequence public.books_id_seq, public.shelf_items_
 revoke all on function
   public.chaekdeung_touch_updated_at(), public.chaekdeung_shelf_item_dates(), public.chaekdeung_sync_like_count(),
   public.chaekdeung_handle_new_user(),
-  public.set_chaekdeung_user_type(uuid, text), public.set_chaekdeung_user_active(uuid, boolean),
-  public.deactivate_chaekdeung_account(uuid),
+  public.chaekdeung_set_user_type(uuid, text), public.chaekdeung_set_user_active(uuid, boolean),
+  public.chaekdeung_deactivate_account(uuid),
   public.chaekdeung_popular_books(integer), public.chaekdeung_book_stats(bigint[]),
   public.chaekdeung_shelf_view(uuid, uuid), public.chaekdeung_random_shelf(uuid, uuid, integer),
   public.chaekdeung_followed_shelves(uuid),
-  public.create_recommendation(uuid, uuid, bigint, text), public.decide_recommendation(bigint, uuid, text),
-  public.approve_spine_submission(bigint, uuid, text),
+  public.chaekdeung_create_recommendation(uuid, uuid, bigint, text), public.chaekdeung_decide_recommendation(bigint, uuid, text),
+  public.chaekdeung_approve_spine_submission(bigint, uuid, text),
   public.chaekdeung_is_active_member(), public.chaekdeung_is_admin()
   from public, anon, authenticated;
 grant execute on function
-  public.set_chaekdeung_user_type(uuid, text), public.set_chaekdeung_user_active(uuid, boolean),
-  public.deactivate_chaekdeung_account(uuid),
+  public.chaekdeung_set_user_type(uuid, text), public.chaekdeung_set_user_active(uuid, boolean),
+  public.chaekdeung_deactivate_account(uuid),
   public.chaekdeung_popular_books(integer), public.chaekdeung_book_stats(bigint[]),
   public.chaekdeung_shelf_view(uuid, uuid), public.chaekdeung_random_shelf(uuid, uuid, integer),
   public.chaekdeung_followed_shelves(uuid),
-  public.create_recommendation(uuid, uuid, bigint, text), public.decide_recommendation(bigint, uuid, text),
-  public.approve_spine_submission(bigint, uuid, text)
+  public.chaekdeung_create_recommendation(uuid, uuid, bigint, text), public.chaekdeung_decide_recommendation(bigint, uuid, text),
+  public.chaekdeung_approve_spine_submission(bigint, uuid, text)
   to service_role;
 -- 정책이 부르는 보조 함수는 정책이 적용되는 역할이 실행할 수 있어야 합니다.
 -- (비회원이 부르면 "회원 아님·관리자 아님"만 돌려주므로 알려지는 정보가 없습니다.)

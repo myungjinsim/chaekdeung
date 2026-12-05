@@ -46,7 +46,6 @@ const actor: AppUser = {
   id: "11111111-1111-4111-8111-111111111111",
   email: "real@example.test",
   name: "실제 회원",
-  avatar: "",
   provider: "email",
   userType: "user",
   isActive: true,
@@ -72,7 +71,6 @@ const bookRow = {
   spine_height_px: null,
   spine_submitted_by: null,
   color: "#537aba",
-  created_by: null,
   created_at: "2026-12-01",
   updated_at: "2026-12-01",
 };
@@ -119,7 +117,7 @@ describe("책장", () => {
     service.list.mockResolvedValue({ data: [bookRow], error: null });
     await shelf.addToShelf({ goodsNo: "108422348", title: "지어낸 제목", cover_url: "https://evil.example/x.png" }, actor, "t");
     expect(yes24.loadBook).toHaveBeenCalledWith(108422348);
-    expect(service.query.insert).toHaveBeenCalledWith({ yes24_goods_no: 108422348, title: "채식주의자", color: "#537aba", created_by: actor.id });
+    expect(service.query.insert).toHaveBeenCalledWith({ yes24_goods_no: 108422348, title: "채식주의자", color: "#537aba" });
   });
   test.each([
     [{}, 400],
@@ -294,7 +292,7 @@ describe("추천(회원 간 승인)", () => {
       .mockResolvedValueOnce({ data: bookRow, error: null });
     service.client.rpc.mockResolvedValue({ data: [], error: null });
     await recommendations.createRecommendation({ ownerId: otherId, goodsNo: "108422348", memo: "  꼭 읽어 보세요  ", recommender_id: otherId }, actor);
-    expect(service.client.rpc).toHaveBeenCalledWith("create_recommendation", {
+    expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_create_recommendation", {
       p_owner_id: otherId,
       p_recommender_id: actor.id,
       p_book_id: 7,
@@ -317,7 +315,7 @@ describe("추천(회원 간 승인)", () => {
     service.client.rpc.mockResolvedValue({ data: [], error: null });
     await recommendations.decideRecommendation("4", "shelve", actor);
     expect(service.client.rpc).toHaveBeenCalledTimes(1);
-    expect(service.client.rpc).toHaveBeenCalledWith("decide_recommendation", { p_recommendation_id: 4, p_owner_id: actor.id, p_action: "shelve" });
+    expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_decide_recommendation", { p_recommendation_id: 4, p_owner_id: actor.id, p_action: "shelve" });
     service.client.rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "NOT_SHELF_OWNER" } });
     await expect(recommendations.decideRecommendation("4", "return", actor)).rejects.toMatchObject({ statusCode: 403 });
     service.client.rpc.mockResolvedValue({ data: null, error: { code: "P0001", message: "RECOMMENDATION_NOT_PENDING" } });
@@ -397,7 +395,7 @@ describe("책등 사진 제보(관리자 승인)", () => {
     storage.publish.mockResolvedValue("https://example.supabase.co/storage/v1/object/public/spines/" + submission.image_path);
     service.client.rpc.mockResolvedValue({ data: [{ ...bookRow, has_spine: true }], error: null });
     expect(await spines.approveSubmission("2", admin)).toMatchObject({ id: 7, hasSpine: true });
-    expect(service.client.rpc).toHaveBeenCalledWith("approve_spine_submission", {
+    expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_approve_spine_submission", {
       p_submission_id: 2,
       p_reviewer_id: admin.id,
       p_spine_url: "https://example.supabase.co/storage/v1/object/public/spines/" + submission.image_path,

@@ -27,7 +27,6 @@ const profile: ProfileRow = {
   id: "11111111-1111-4111-8111-111111111111",
   email: "user@example.test",
   name: "회원",
-  avatar: "",
   provider: "email",
   user_type: "user",
   is_active: true,

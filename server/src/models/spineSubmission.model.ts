@@ -34,7 +34,7 @@ export async function findSubmissionById(id: number) {
 // 승인: DB 함수 한 번(=한 트랜잭션)으로 책의 책등 정보 변경 + 제보 상태·처리자·시각 기록
 // + 같은 책의 다른 대기 제보 반려를 처리합니다. 실패하면 서비스가 사진을 되돌리도록 결과를 그대로 돌려줍니다.
 export function approveSubmission(id: number, reviewerId: string, spineUrl: string) {
-  return getSupabase().rpc("approve_spine_submission", {
+  return getSupabase().rpc("chaekdeung_approve_spine_submission", {
     p_submission_id: id,
     p_reviewer_id: reviewerId,
     p_spine_url: spineUrl,

@@ -49,7 +49,7 @@ export async function createRecommendation(body: unknown, user: AppUser) {
   const goodsNo = goodsNoField(input.goodsNo);
   const ownerId = await resolveShelfOwner(input.ownerId);
   if (ownerId === user.id) throw new HttpError(400, "자기 책장에는 추천을 놓을 수 없습니다.");
-  const book = await ensureBookByGoodsNo(goodsNo, user.id);
+  const book = await ensureBookByGoodsNo(goodsNo);
   const rows = await recommendations.createRecommendation({
     ownerId,
     recommenderId: user.id,
