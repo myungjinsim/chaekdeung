@@ -49,7 +49,6 @@ const actor: AppUser = {
   provider: "email",
   userType: "user",
   isActive: true,
-  shelfVisibility: "public",
   createdAt: "",
   updatedAt: "",
 };
@@ -129,17 +128,16 @@ describe("책장", () => {
     member.query.single.mockResolvedValue({ data: null, error: { code: "23505", message: "duplicate key" } });
     await expect(shelf.addToShelf({ bookId: 7 }, actor, "t")).rejects.toMatchObject({ statusCode: 409 });
   });
-  test("남의 책장에서 꽂을 때 '발견한 곳'은 코드로 찾은 주인과 그 닉네임으로 서버가 정한다", async () => {
+  test("남의 책장에서 꽂을 때 '발견한 곳'의 닉네임은 화면이 보낸 값이 아니라 서버가 찾은 값이다", async () => {
     service.query.maybeSingle
       .mockResolvedValueOnce({ data: { id: 7 }, error: null }) // 책이 있는지
-      .mockResolvedValueOnce({ data: { user_id: otherId }, error: null }) // 코드 → 주인
-      .mockResolvedValueOnce({ data: { id: otherId }, error: null }) // 주인이 활성 계정인지
+      .mockResolvedValueOnce({ data: { id: otherId }, error: null }) // 책장 주인이 있는(정지되지 않은) 회원인지
       .mockResolvedValueOnce({ data: { id: 1 }, error: null }); // 그 책장에 이 책이 있는지
     service.list
       .mockResolvedValueOnce({ data: [{ id: otherId, name: "책장 주인" }], error: null })
       .mockResolvedValue({ data: [bookRow], error: null });
     member.query.single.mockResolvedValue({ data: { ...itemRow, found_from: otherId, found_from_name: "책장 주인" }, error: null });
-    await shelf.addToShelf({ bookId: 7, fromCode: "nwrh-4a2a", found_from_name: "지어낸 이름" }, actor, "t");
+    await shelf.addToShelf({ bookId: 7, fromOwnerId: otherId, found_from_name: "지어낸 이름" }, actor, "t");
     expect(member.query.insert).toHaveBeenCalledWith({
       user_id: actor.id,
       book_id: 7,
@@ -147,6 +145,21 @@ describe("책장", () => {
       found_from: otherId,
       found_from_name: "책장 주인",
     });
+  });
+  test("그 책장에 없는 책이거나 내 책장을 가리키면 '발견한 곳'을 남기지 않는다", async () => {
+    service.query.maybeSingle
+      .mockResolvedValueOnce({ data: { id: 7 }, error: null })
+      .mockResolvedValueOnce({ data: { id: otherId }, error: null })
+      .mockResolvedValueOnce({ data: null, error: null }); // 그 책장에 이 책이 없음
+    member.query.single.mockResolvedValue({ data: itemRow, error: null });
+    service.list.mockResolvedValue({ data: [bookRow], error: null });
+    await shelf.addToShelf({ bookId: 7, fromOwnerId: otherId }, actor, "t");
+    expect(member.query.insert).toHaveBeenLastCalledWith({ user_id: actor.id, book_id: 7, status: "to_read" });
+    service.query.maybeSingle
+      .mockResolvedValueOnce({ data: { id: 7 }, error: null })
+      .mockResolvedValueOnce({ data: { id: actor.id }, error: null });
+    await shelf.addToShelf({ bookId: 7, fromOwnerId: actor.id }, actor, "t");
+    expect(member.query.insert).toHaveBeenLastCalledWith({ user_id: actor.id, book_id: 7, status: "to_read" });
   });
   test("RLS가 막아 0행이 바뀌면 403, 행이 없으면 404로 알린다", async () => {
     service.query.maybeSingle.mockResolvedValue({ data: { id: 3 }, error: null });
@@ -160,60 +173,57 @@ describe("책장", () => {
   });
 });
 
-describe("책장 코드", () => {
-  test("형식이 다른 코드는 DB에 묻지 않고, 없는 코드와 똑같은 응답(404, 같은 문구)을 준다", async () => {
+describe("남의 책장", () => {
+  test("주소가 회원 ID 모양이 아니면 DB에 묻지 않고 404, 없는 회원·정지된 회원도 같은 404다", async () => {
     service.client.rpc.mockResolvedValue({ data: null, error: null });
-    const responses = [];
-    for (const code of ["", "ABC", "AAAA-AAA", "NWRH4A1A", "NWRH4AOA", "../../etc", undefined, 12345678, "ZZZZZZZZ"]) {
-      const error = await shelf.getSharedShelf(code).catch((failure) => failure);
-      responses.push([error.statusCode, error.message]);
+    for (const address of ["", "abc", "../../etc", "1 or 1=1", undefined, 12345, "22222222-2222-4222-8222-22222222222"]) {
+      await expect(shelf.getSharedShelf(address)).rejects.toMatchObject({ statusCode: 404, message: shelf.SHELF_NOT_FOUND });
     }
-    expect(new Set(responses.map(String)).size).toBe(1);
-    expect(responses[0]).toEqual([404, shelf.SHELF_CODE_MISS]);
-    // 형식이 맞는 마지막 코드 하나만 DB까지 갔다
-    expect(service.client.rpc).toHaveBeenCalledTimes(1);
-    expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_shelf_by_code", { p_code: "ZZZZZZZZ", p_viewer_id: null });
+    expect(service.client.rpc).not.toHaveBeenCalled();
+    await expect(shelf.getSharedShelf(otherId)).rejects.toMatchObject({ statusCode: 404, message: shelf.SHELF_NOT_FOUND });
+    expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_shelf_view", { p_owner_id: otherId, p_viewer_id: null });
   });
-  test("코드로 연 책장의 응답에는 주인의 ID가 없고, 남이 놓고 간 추천의 메모는 DB가 준 그대로(없으면 null)다", async () => {
+  test("책장 응답에는 주인의 ID와 닉네임만 있고, 남이 놓고 간 추천의 메모는 DB가 준 그대로(없으면 null)다", async () => {
     service.client.rpc.mockResolvedValue({
       data: {
         owner_id: otherId,
         owner_name: "책장 주인",
-        visibility: "code",
         follower_count: 2,
-        viewer_follow_id: null,
+        viewer_follow_id: 9,
         items: [{ id: 1, status: "done", added_at: "", finished_at: "", book: bookRow, review: null, recommended_by_name: null }],
         recommendations: [{ id: 9, created_at: "", book: bookRow, recommender_name: "추천한 사람", mine: false, memo: null }],
       },
       error: null,
     });
-    const result = await shelf.getSharedShelf(" nwrh-4a2a ", actor);
-    expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_shelf_by_code", { p_code: "NWRH4A2A", p_viewer_id: actor.id });
-    expect(JSON.stringify(result)).not.toContain(otherId);
-    expect(result).toMatchObject({ code: "NWRH4A2A", ownerName: "책장 주인", followerCount: 2, viewer: { isOwner: false, followId: null } });
+    const result = await shelf.getSharedShelf(otherId, actor);
+    expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_shelf_view", { p_owner_id: otherId, p_viewer_id: actor.id });
+    expect(result).toMatchObject({ ownerId: otherId, ownerName: "책장 주인", followerCount: 2, viewer: { isOwner: false, followId: 9 } });
     expect(result.recommendations[0]).toMatchObject({ recommenderName: "추천한 사람", memo: null, mine: false });
+    expect(JSON.stringify(result)).not.toMatch(/email|@/);
   });
   test("무작위 책장은 본인과 방금 본 책장을 빼고 고르며, 그것뿐이면 다시 보여 주고, 없으면 null이다", async () => {
     service.client.rpc
       .mockResolvedValueOnce({ data: null, error: null }) // 방금 본 책장을 빼면 없음
       .mockResolvedValueOnce({ data: null, error: null }); // 빼지 않아도 없음
-    expect(await shelf.getRandomShelf("NWRH4A2A", actor)).toBeNull();
-    expect(service.client.rpc).toHaveBeenNthCalledWith(1, "chaekdeung_random_shelf_code", {
+    expect(await shelf.getRandomShelf(otherId, actor)).toBeNull();
+    expect(service.client.rpc).toHaveBeenNthCalledWith(1, "chaekdeung_random_shelf", {
       p_exclude_user_id: actor.id,
-      p_exclude_code: "NWRH4A2A",
+      p_exclude_owner_id: otherId,
       p_min_books: 3,
     });
-    expect(service.client.rpc).toHaveBeenNthCalledWith(2, "chaekdeung_random_shelf_code", {
+    expect(service.client.rpc).toHaveBeenNthCalledWith(2, "chaekdeung_random_shelf", {
       p_exclude_user_id: actor.id,
-      p_exclude_code: null,
+      p_exclude_owner_id: null,
       p_min_books: 3,
     });
-  });
-  test("공개 설정은 정해진 두 값만 받고, 검증한 계정의 설정만 바꾼다", async () => {
-    await expect(shelf.setShelfVisibility({ visibility: "everyone" }, actor)).rejects.toMatchObject({ statusCode: 400 });
-    service.client.rpc.mockResolvedValue({ data: "NEWC2222", error: null });
-    expect(await shelf.setShelfVisibility({ visibility: "code", userId: otherId }, actor)).toEqual({ code: "NEWC2222", visibility: "code" });
-    expect(service.client.rpc).toHaveBeenCalledWith("set_chaekdeung_shelf_visibility", { p_user_id: actor.id, p_visibility: "code" });
+    // 방금 본 책장으로 이상한 값이 와도 무시한다
+    service.client.rpc.mockResolvedValue({ data: null, error: null });
+    await shelf.getRandomShelf("'; drop table books; --");
+    expect(service.client.rpc).toHaveBeenLastCalledWith("chaekdeung_random_shelf", {
+      p_exclude_user_id: null,
+      p_exclude_owner_id: null,
+      p_min_books: 3,
+    });
   });
 });
 
@@ -260,22 +270,21 @@ describe("감상평과 좋아요", () => {
 
 describe("추천(회원 간 승인)", () => {
   test("메모·상품번호가 잘못되면 책장을 찾기도 전에 거절한다", async () => {
-    for (const input of [{ code: "NWRH4A2A", goodsNo: "1" }, { code: "NWRH4A2A", goodsNo: "1", memo: " " }, { code: "NWRH4A2A", goodsNo: "1", memo: "가".repeat(201) }, { code: "NWRH4A2A", goodsNo: "x", memo: "메모" }])
+    for (const input of [{ ownerId: otherId, goodsNo: "1" }, { ownerId: otherId, goodsNo: "1", memo: " " }, { ownerId: otherId, goodsNo: "1", memo: "가".repeat(201) }, { ownerId: otherId, goodsNo: "x", memo: "메모" }])
       await expect(recommendations.createRecommendation(input, actor)).rejects.toMatchObject({ statusCode: 400 });
     expect(service.client.from).not.toHaveBeenCalled();
   });
   test("자기 책장에는 놓을 수 없고(예스24를 부르기 전에 거절), 추천한 사람은 검증한 계정이다", async () => {
-    service.query.maybeSingle.mockResolvedValueOnce({ data: { user_id: actor.id }, error: null }).mockResolvedValueOnce({ data: { id: actor.id }, error: null });
-    await expect(recommendations.createRecommendation({ code: "NWRH4A2A", goodsNo: "108422348", memo: "메모" }, actor)).rejects.toMatchObject({ statusCode: 400 });
+    service.query.maybeSingle.mockResolvedValueOnce({ data: { id: actor.id }, error: null });
+    await expect(recommendations.createRecommendation({ ownerId: actor.id, goodsNo: "108422348", memo: "메모" }, actor)).rejects.toMatchObject({ statusCode: 400 });
     expect(yes24.loadBook).not.toHaveBeenCalled();
     expect(service.client.rpc).not.toHaveBeenCalled();
 
     service.query.maybeSingle
-      .mockResolvedValueOnce({ data: { user_id: otherId }, error: null })
       .mockResolvedValueOnce({ data: { id: otherId }, error: null })
       .mockResolvedValueOnce({ data: bookRow, error: null });
     service.client.rpc.mockResolvedValue({ data: [], error: null });
-    await recommendations.createRecommendation({ code: "NWRH4A2A", goodsNo: "108422348", memo: "  꼭 읽어 보세요  ", recommender_id: otherId }, actor);
+    await recommendations.createRecommendation({ ownerId: otherId, goodsNo: "108422348", memo: "  꼭 읽어 보세요  ", recommender_id: otherId }, actor);
     expect(service.client.rpc).toHaveBeenCalledWith("create_recommendation", {
       p_owner_id: otherId,
       p_recommender_id: actor.id,
@@ -290,11 +299,10 @@ describe("추천(회원 간 승인)", () => {
     ["SELF_RECOMMENDATION", 400],
   ])("DB 함수의 %s 거절은 %p로 알린다", async (message, status) => {
     service.query.maybeSingle
-      .mockResolvedValueOnce({ data: { user_id: otherId }, error: null })
       .mockResolvedValueOnce({ data: { id: otherId }, error: null })
       .mockResolvedValueOnce({ data: bookRow, error: null });
     service.client.rpc.mockResolvedValue({ data: null, error: { code: "P0001", message } });
-    await expect(recommendations.createRecommendation({ code: "NWRH4A2A", goodsNo: "108422348", memo: "메모" }, actor)).rejects.toMatchObject({ statusCode: status });
+    await expect(recommendations.createRecommendation({ ownerId: otherId, goodsNo: "108422348", memo: "메모" }, actor)).rejects.toMatchObject({ statusCode: status });
   });
   test("꽂기·돌려보내기는 검증한 계정 ID로 DB 함수를 한 번 부르고, 주인이 아니면 403이다", async () => {
     service.client.rpc.mockResolvedValue({ data: [], error: null });
@@ -317,17 +325,18 @@ describe("추천(회원 간 승인)", () => {
 
 describe("팔로우", () => {
   test("자기 책장은 팔로우할 수 없고, 팔로우하는 사람은 검증한 계정이다", async () => {
-    service.query.maybeSingle.mockResolvedValueOnce({ data: { user_id: actor.id }, error: null }).mockResolvedValueOnce({ data: { id: actor.id }, error: null });
-    await expect(follows.follow({ code: "NWRH4A2A" }, actor, "t")).rejects.toMatchObject({ statusCode: 400 });
-    service.query.maybeSingle.mockResolvedValueOnce({ data: { user_id: otherId }, error: null }).mockResolvedValueOnce({ data: { id: otherId }, error: null });
+    service.query.maybeSingle.mockResolvedValueOnce({ data: { id: actor.id }, error: null });
+    await expect(follows.follow({ ownerId: actor.id }, actor, "t")).rejects.toMatchObject({ statusCode: 400 });
+    service.query.maybeSingle.mockResolvedValueOnce({ data: { id: otherId }, error: null });
     member.query.single.mockResolvedValue({ data: { id: 12 }, error: null });
-    expect(await follows.follow({ code: "NWRH4A2A", follower_id: otherId }, actor, "t")).toEqual({ followId: 12 });
+    expect(await follows.follow({ ownerId: otherId, follower_id: otherId }, actor, "t")).toEqual({ followId: 12 });
     expect(member.query.insert).toHaveBeenCalledWith({ follower_id: actor.id, owner_id: otherId });
   });
-  test("없는 코드로는 팔로우할 수 없다(코드 조회와 같은 404)", async () => {
+  test("없는 회원·정지된 회원의 책장은 팔로우할 수 없다(404)", async () => {
     service.query.maybeSingle.mockResolvedValue({ data: null, error: null });
-    await expect(follows.follow({ code: "ZZZZZZZZ" }, actor, "t")).rejects.toMatchObject({ statusCode: 404, message: shelf.SHELF_CODE_MISS });
-    await expect(follows.follow({ code: "bad" }, actor, "t")).rejects.toMatchObject({ statusCode: 404, message: shelf.SHELF_CODE_MISS });
+    await expect(follows.follow({ ownerId: otherId }, actor, "t")).rejects.toMatchObject({ statusCode: 404, message: shelf.SHELF_NOT_FOUND });
+    await expect(follows.follow({ ownerId: "bad" }, actor, "t")).rejects.toMatchObject({ statusCode: 404, message: shelf.SHELF_NOT_FOUND });
+    expect(member.query.insert).not.toHaveBeenCalled();
   });
 });
 
@@ -414,9 +423,9 @@ describe("책 목록과 회원", () => {
     await expect(books.updateBook("7", { color: "red" }, "t")).rejects.toMatchObject({ statusCode: 400 });
     await expect(books.deleteBook("7", "t")).rejects.toMatchObject({ statusCode: 403 });
   });
-  test("프로필 수정으로 역할·정지 여부·공개 설정을 바꿀 수 없다", async () => {
+  test("프로필 수정으로 역할·정지 여부를 바꿀 수 없다", async () => {
     member.query.maybeSingle.mockResolvedValue({ data: { id: actor.id, name: "새 이름", user_type: "user", is_active: true }, error: null });
-    await users.updateProfile(actor.id, { name: "새 이름", userType: "admin", user_type: "admin", is_active: false, shelf_visibility: "code" }, "t");
+    await users.updateProfile(actor.id, { name: "새 이름", userType: "admin", user_type: "admin", is_active: false }, "t");
     expect(member.query.update).toHaveBeenCalledWith({ name: "새 이름" });
     await expect(users.updateProfile(actor.id, { userType: "admin" }, "t")).rejects.toMatchObject({ statusCode: 400 });
   });

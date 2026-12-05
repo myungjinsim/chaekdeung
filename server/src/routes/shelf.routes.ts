@@ -19,40 +19,18 @@ export function createShelfRouter() {
     }),
     controller.add,
   );
-  router.get("/code", controller.code);
-  router.post(
-    "/code/rotate",
-    rateLimit({
-      windowMs: 60_000,
-      max: 5,
-      key: byUser,
-      message: "코드를 너무 자주 바꿨습니다. 잠시 후 다시 시도해 주세요.",
-    }),
-    controller.rotateCode,
-  );
-  router.put("/visibility", controller.visibility);
   router.put("/:id", controller.update);
   router.delete("/:id", controller.remove);
   return router;
 }
 
-// 남의 책장(/api/shelves): 비회원도 읽기 전용으로 볼 수 있습니다.
+// 남의 책장(/api/shelves): 모든 책장은 공개이고, 비회원도 읽기 전용으로 볼 수 있습니다.
 // 로그인한 채로 보면 "내가 팔로우했는지"가 함께 옵니다(optionalAuth).
 export function createSharedShelfRouter() {
   const router = Router();
-  // 첫 화면의 무작위 공개 책장
+  // 첫 화면의 무작위 책장
   router.get("/random", optionalAuth, controller.random);
-  // 코드로 여는 책장. 코드를 차례로 맞혀 보지 못하게 IP마다 10분에 30번까지만 받습니다.
-  // (코드는 32자 중 8자 = 약 1조 가지라, 이 속도로는 맞힐 수 없습니다.)
-  router.get(
-    "/:code",
-    rateLimit({
-      windowMs: 10 * 60_000,
-      max: 30,
-      message: "책장 코드를 너무 여러 번 입력했습니다. 10분쯤 뒤에 다시 시도해 주세요.",
-    }),
-    optionalAuth,
-    controller.shared,
-  );
+  // 회원 한 명의 책장(:userId = 책장 주인의 회원 ID)
+  router.get("/:userId", optionalAuth, controller.shared);
   return router;
 }

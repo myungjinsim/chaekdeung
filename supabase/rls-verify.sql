@@ -99,15 +99,11 @@ begin
       step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원A','action','자기 감상평에 좋아요','expected','차단','actual','차단 (42501)','pass',true);
     end;
 
-    -- 5) 책장 코드: 남의 코드는 보이지 않고, 조회 함수는 브라우저 역할이 부를 수 없음
-    select count(*) into n from public.shelf_codes;
-    step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원A','action','책장 코드 목록 조회','expected','본인 코드 1개만','actual',n||'개 조회','pass',n=1);
-    begin
-      perform public.chaekdeung_shelf_by_code('AAAAAAAA', null);
-      step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원A','action','코드 조회 함수 직접 호출','expected','차단','actual','허용됨','pass',false);
-    exception when insufficient_privilege then
-      step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원A','action','코드 조회 함수 직접 호출','expected','차단','actual','차단 (42501)','pass',true);
-    end;
+    -- 5) 책장은 누구나 읽기: 비회원도 A의 책장을 읽음
+    set local role anon;
+    perform set_config('request.jwt.claims', '', true);
+    select count(*) into n from public.shelf_items where user_id=member_a;
+    step:=step+1; results:=results||jsonb_build_object('step',step,'actor','비회원','action','A의 책장 읽기','expected','허용 (2권)','actual',n||'권 조회','pass',n=2);
     reset role;
 
     -- 6) 추천: B가 A의 책장에 놓고, 메모는 제3자(관리자가 아닌 다른 회원)에게 보이지 않으며, 결정은 A만

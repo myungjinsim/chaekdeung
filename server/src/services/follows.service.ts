@@ -5,17 +5,15 @@ import HttpError from "../utils/httpError";
 import { numericId, objectBody } from "../utils/input";
 import { resolveShelfOwner } from "./shelf.service";
 
-// 팔로우한 책장 모아 보기: 책장마다 한 줄(주인 닉네임, 책들).
-// 주인이 '코드로만 보기'로 바꾼 책장은 visible=false로, 책 없이 닉네임만 돌려줍니다.
+// 팔로우한 책장 모아 보기: 책장마다 한 줄(주인 ID·닉네임, 책들).
 export async function listFollowedShelves(user: AppUser) {
   const { data, error } = await getSupabase().rpc("chaekdeung_followed_shelves", { p_follower_id: user.id });
   if (error) throwDatabaseError(error);
   return (data ?? []).map((shelf) => ({
     followId: Number(shelf.follow_id),
     followedAt: shelf.followed_at,
+    ownerId: shelf.owner_id,
     ownerName: shelf.owner_name,
-    visible: shelf.visible,
-    code: shelf.code,
     items: shelf.items.map((item) => ({
       id: Number(item.id),
       status: item.status,
@@ -24,10 +22,10 @@ export async function listFollowedShelves(user: AppUser) {
   }));
 }
 
-// 팔로우. 책장 코드(주소)로 대상을 정하고, 팔로우하는 사람은 검증한 계정입니다.
+// 팔로우. 대상은 책장 주인의 회원 ID이고, 팔로우하는 사람은 검증한 계정입니다.
 // 요청자의 토큰으로 넣으므로 다른 회원 이름으로는 RLS가 거절하고, 자기 책장·중복은 표의 제약이 막습니다.
 export async function follow(body: unknown, user: AppUser, accessToken: string) {
-  const ownerId = await resolveShelfOwner(objectBody(body).code);
+  const ownerId = await resolveShelfOwner(objectBody(body).ownerId);
   if (ownerId === user.id) throw new HttpError(400, "자기 책장은 팔로우할 수 없습니다.");
   const db = getUserSupabase(accessToken);
   const { data, error } = await db

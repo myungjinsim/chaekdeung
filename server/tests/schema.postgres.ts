@@ -70,47 +70,44 @@ async function shelve(userId: string, book = bookId, status = "to_read") {
     await rowsOf<{ id: number }>("insert into public.shelf_items(user_id,book_id,status) values ($1,$2,$3) returning id", [userId, book, status])
   )[0].id;
 }
-const codeOf = async (userId: string) =>
-  (await rowsOf<{ code: string }>("select code from public.shelf_codes where user_id=$1", [userId]))[0]?.code;
+type ShelfView = {
+  owner_id: string;
+  owner_name: string;
+  follower_count: number;
+  viewer_follow_id: number | null;
+  items: { book: { id: number }; review: { body: string } | null; recommended_by_name: string | null }[];
+  recommendations: { recommender_name: string; memo: string | null; mine: boolean }[];
+};
+// 서버가 부르는 "남의 책장 보기" 함수
+const shelfView = async (ownerId: string, viewer: string | null = null) =>
+  (await rowsOf<{ shelf: ShelfView | null }>("select public.chaekdeung_shelf_view($1,$2) as shelf", [ownerId, viewer]))[0].shelf;
 
 // ---------------------------------------------------------------------------
 // 가입·프로필·시드
 // ---------------------------------------------------------------------------
-test("가입하면 프로필과 책장 코드가 만들어지고, 가입 정보로는 관리자가 될 수 없다", async () => {
+test("가입하면 프로필이 만들어지고, 가입 정보로는 관리자가 될 수 없다", async () => {
   const id = "55555555-5555-4555-8555-555555555555";
   await db.query(
     `insert into auth.users values ($1,'injected@example.test','{"name":"가짜 관리자","user_type":"admin","userType":"admin"}','{"provider":"email"}')`,
     [id],
   );
-  const [profile] = await rowsOf<{ user_type: string; name: string; shelf_visibility: string }>("select * from public.profiles where id=$1", [id]);
+  const [profile] = await rowsOf<{ user_type: string; name: string; is_active: boolean }>("select * from public.profiles where id=$1", [id]);
   assert.equal(profile.user_type, "user");
   assert.equal(profile.name, "가짜 관리자");
-  assert.equal(profile.shelf_visibility, "public");
-  assert.match(await codeOf(id), /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/);
+  assert.equal(profile.is_active, true);
 });
 test("이메일·이름이 없는 네이버 계정도 같은 프로필 표의 한 행이 된다", async () => {
   const [profile] = await rowsOf<{ email: string; name: string; provider: string }>("select * from public.profiles where id=$1", [memberC]);
   assert.deepEqual([profile.email, profile.name, profile.provider], ["", "독자", "custom:naver"]);
 });
-test("책장 코드는 회원마다 다르고 헷갈리는 글자(0·1·I·O)가 없다", async () => {
-  const codes = new Set<string>();
-  for (let index = 0; index < 300; index++) {
-    const [{ code }] = await rowsOf<{ code: string }>("select public.chaekdeung_new_shelf_code() as code");
-    assert.match(code, /^[2-9A-HJ-NP-Z]{8}$/);
-    codes.add(code);
-  }
-  assert.equal(codes.size, 300);
-});
 test("스키마와 시드를 다시 실행해도 기존 데이터와 관리자 역할이 그대로다", async () => {
   await db.query("update public.books set title='보존할 제목' where id=$1", [bookId]);
   const before = (await rowsOf<{ n: number }>("select count(*)::int as n from public.books"))[0].n;
-  const code = await codeOf(memberA);
   await db.exec(schema);
   await db.exec(seed);
   assert.equal((await rowsOf<{ n: number }>("select count(*)::int as n from public.books"))[0].n, before);
   assert.equal((await rowsOf<{ title: string }>("select title from public.books where id=$1", [bookId]))[0].title, "보존할 제목");
   assert.equal((await rowsOf<{ user_type: string }>("select user_type from public.profiles where id=$1", [adminId]))[0].user_type, "admin");
-  assert.equal(await codeOf(memberA), code);
 });
 test("시드의 책은 예스24 이미지 주소만 가지고, 다른 주소는 DB가 거절한다", async () => {
   assert.ok((await rowsOf("select 1 from public.books")).length >= 30);
@@ -122,31 +119,26 @@ test("시드의 책은 예스24 이미지 주소만 가지고, 다른 주소는 
 // ---------------------------------------------------------------------------
 // 권한 세 단계: 비회원 / 회원 / 관리자
 // ---------------------------------------------------------------------------
-test("RLS: 비회원은 책·감상평·공개 책장을 읽기만 하고 아무것도 쓸 수 없다", async () => {
+test("RLS: 비회원은 책·감상평·책장을 읽기만 하고 아무것도 쓸 수 없다", async () => {
   await shelve(memberA);
   await db.query("insert into public.reviews(user_id,book_id,body) values ($1,$2,'좋았다')", [memberA, bookId]);
   await actAs(null);
   assert.ok((await rowsOf("select * from public.books")).length > 0);
   assert.equal((await rowsOf("select * from public.reviews")).length, 1);
   assert.equal((await rowsOf("select * from public.shelf_items")).length, 1);
-  for (const table of ["profiles", "shelf_codes", "review_likes", "shelf_follows", "recommendations", "spine_submissions"])
+  for (const table of ["profiles", "review_likes", "shelf_follows", "recommendations", "spine_submissions"])
     await assert.rejects(db.query(`select * from public.${table}`), { code: "42501" }, table);
   await assert.rejects(db.query("insert into public.shelf_items(user_id,book_id) values ($1,$2)", [memberA, bookId]), { code: "42501" });
   await assert.rejects(db.query("insert into public.reviews(user_id,book_id,body) values ($1,$2,'x')", [memberA, bookId]), { code: "42501" });
   await assert.rejects(db.query("update public.books set title='x' where id=$1", [bookId]), { code: "42501" });
   await assert.rejects(db.query("delete from public.reviews"), { code: "42501" });
 });
-test("RLS: '코드로만 보기' 책장은 비회원과 다른 회원에게 읽히지 않고, 주인과 관리자만 읽는다", async () => {
+test("RLS: 책장은 누구나 읽는다(비회원·다른 회원·주인·관리자)", async () => {
   await shelve(memberA);
-  await db.query("update public.profiles set shelf_visibility='code' where id=$1", [memberA]);
-  await actAs(null);
-  assert.equal((await rowsOf("select * from public.shelf_items")).length, 0);
-  await actAs(memberB);
-  assert.equal((await rowsOf("select * from public.shelf_items")).length, 0);
-  await actAs(memberA);
-  assert.equal((await rowsOf("select * from public.shelf_items")).length, 1);
-  await actAs(adminId);
-  assert.equal((await rowsOf("select * from public.shelf_items")).length, 1);
+  for (const viewer of [null, memberB, memberA, adminId]) {
+    await actAs(viewer);
+    assert.equal((await rowsOf("select * from public.shelf_items")).length, 1, String(viewer));
+  }
 });
 test("RLS: 회원은 자기 이름으로만 꽂고, 남의 책장 항목은 바꾸거나 뺄 수 없다", async () => {
   await actAs(memberA);
@@ -255,12 +247,12 @@ test("RLS: 책 정보는 관리자만 고치고 지우며, 회원은 새 책을 
   await assert.rejects(db.query("update public.books set spine_url='https://image.yes24.com/goods/1/SIDE/XL' where id=$1", [bookId]), { code: "42501" });
   assert.equal(await affected("delete from public.books where id=$1", [bookId]), 1);
 });
-test("RLS: 프로필은 본인 이름만 고칠 수 있고 역할·정지 여부·공개 설정은 바꿀 수 없다", async () => {
+test("RLS: 프로필은 본인 것만 읽고 이름만 고칠 수 있으며 역할·정지 여부는 바꿀 수 없다", async () => {
   await actAs(memberA);
   assert.equal((await rowsOf("select * from public.profiles")).length, 1);
   assert.equal(await affected("update public.profiles set name='새 이름' where id=$1", [memberA]), 1);
   assert.equal(await affected("update public.profiles set name='남의 이름' where id=$1", [memberB]), 0);
-  for (const column of ["user_type='admin'", "is_active=true", "shelf_visibility='code'", "email='x@example.test'"])
+  for (const column of ["user_type='admin'", "is_active=true", "email='x@example.test'"])
     await assert.rejects(db.query(`update public.profiles set ${column} where id=$1`, [memberA]), { code: "42501" }, column);
   await actAs(adminId);
   assert.equal((await rowsOf("select * from public.profiles")).length, 4);
@@ -269,10 +261,8 @@ test("브라우저 역할은 관리용 함수를 직접 부를 수 없다", asyn
   const calls = [
     ["select public.set_chaekdeung_user_type($1,'admin')", [memberA]],
     ["select public.set_chaekdeung_user_active($1,false)", [adminId]],
-    ["select public.set_chaekdeung_shelf_visibility($1,'code')", [memberB]],
-    ["select public.chaekdeung_assign_shelf_code($1)", [memberB]],
-    ["select public.chaekdeung_shelf_by_code('AAAAAAAA', null)", []],
-    ["select public.chaekdeung_random_shelf_code(null, null, 1)", []],
+    ["select public.chaekdeung_shelf_view($1, null)", [memberB]],
+    ["select public.chaekdeung_random_shelf(null, null, 1)", []],
     ["select public.chaekdeung_followed_shelves($1)", [memberB]],
     ["select public.create_recommendation($1,$2,1,'메모')", [memberB, memberA]],
     ["select public.decide_recommendation(1,$1,'shelve')", [memberA]],
@@ -284,82 +274,54 @@ test("브라우저 역할은 관리용 함수를 직접 부를 수 없다", asyn
     for (const [sql, params] of calls) await assert.rejects(db.query(sql, [...params]), { code: "42501" }, sql);
   }
 });
-test("마지막 관리자는 권한을 해제하거나 정지할 수 없고, 정지된 계정의 책장 코드는 사라진다", async () => {
+test("마지막 관리자는 권한을 해제하거나 정지할 수 없고, 정지된 회원은 쓸 수 없으며 그 책장은 보이지 않는다", async () => {
   await assert.rejects(db.query("select public.set_chaekdeung_user_type($1,'user')", [adminId]), /LAST_ADMIN/);
   await assert.rejects(db.query("select public.set_chaekdeung_user_active($1,false)", [adminId]), /LAST_ADMIN/);
   await assert.rejects(db.query("select public.deactivate_chaekdeung_account($1)", [adminId]), /LAST_ADMIN/);
+  await shelve(memberA);
+  assert.equal((await shelfView(memberA))!.owner_name, "회원A");
   await db.query("select public.set_chaekdeung_user_active($1,false)", [memberA]);
-  assert.equal(await codeOf(memberA), undefined);
+  assert.equal(await shelfView(memberA), null);
   await assert.rejects(db.query("select public.set_chaekdeung_user_type($1,'admin')", [memberA]), /INACTIVE_USER/);
   await actAs(memberA);
-  await assert.rejects(db.query("insert into public.shelf_items(book_id) values ($1)", [bookId]), { code: "42501" });
+  await assert.rejects(db.query("insert into public.shelf_items(book_id) values ($1)", [spinelessId]), { code: "42501" });
+  assert.equal(await affected("update public.shelf_items set status='done'"), 0);
   await db.exec("reset role");
   await db.query("select public.set_chaekdeung_user_active($1,true)", [memberA]);
-  assert.match(await codeOf(memberA), /^[2-9A-HJ-NP-Z]{8}$/);
+  assert.equal((await shelfView(memberA))!.items.length, 1);
 });
 
 // ---------------------------------------------------------------------------
-// 책장 코드, 공개 설정, 무작위 책장
+// 남의 책장 보기, 무작위 책장
 // ---------------------------------------------------------------------------
-test("책장 코드: 본인 코드만 보이고 목록으로 조회되지 않으며, 새로 만들면 이전 코드는 바로 못 쓴다", async () => {
-  await shelve(memberA);
-  const oldCode = await codeOf(memberA);
-  await actAs(memberA);
-  assert.deepEqual(await rowsOf("select code from public.shelf_codes"), [{ code: oldCode }]);
-  await assert.rejects(db.query("update public.shelf_codes set code='AAAAAAAA' where user_id=$1", [memberA]), { code: "42501" });
-  await assert.rejects(db.query("delete from public.shelf_codes"), { code: "42501" });
-  await actAs(adminId);
-  assert.equal((await rowsOf("select code from public.shelf_codes")).length, 1, "관리자에게도 남의 코드는 보이지 않는다");
-  await asService();
-  const [{ code: newCode }] = await rowsOf<{ code: string }>("select public.chaekdeung_assign_shelf_code($1) as code", [memberA]);
-  assert.notEqual(newCode, oldCode);
-  const lookup = async (code: string) =>
-    (await rowsOf<{ shelf: { owner_name: string; items: unknown[] } | null }>("select public.chaekdeung_shelf_by_code($1, null) as shelf", [code]))[0].shelf;
-  assert.equal(await lookup(oldCode), null);
-  assert.equal((await lookup(newCode))!.owner_name, "회원A");
-  assert.equal((await lookup(newCode))!.items.length, 1);
-  assert.equal(await lookup("ZZZZZZZZ"), null);
-});
-test("코드로 연 책장에는 그 책장 한 개만 담기고 주인의 이메일은 없다", async () => {
+test("남의 책장 보기에는 그 회원의 책장만 담기고 이메일은 없으며, 없는 회원이면 null이다", async () => {
   await shelve(memberA, bookId, "done");
   await shelve(memberB, spinelessId);
   await db.query("insert into public.reviews(user_id,book_id,body,rating) values ($1,$2,'A의 감상',4)", [memberA, bookId]);
   await asService();
-  const [{ shelf }] = await rowsOf<{ shelf: Record<string, unknown> & { items: { book: { id: number }; review: { body: string } | null }[] } }>(
-    "select public.chaekdeung_shelf_by_code($1, null) as shelf",
-    [await codeOf(memberA)],
-  );
+  const shelf = (await shelfView(memberA))!;
+  assert.equal(shelf.owner_id, memberA);
   assert.equal(shelf.items.length, 1);
   assert.equal(shelf.items[0].book.id, bookId);
   assert.equal(shelf.items[0].review!.body, "A의 감상");
   assert.ok(!JSON.stringify(shelf).includes("a@example.test"));
+  assert.equal(await shelfView("99999999-9999-4999-8999-999999999999"), null);
 });
-test("'코드로만 보기'로 바꾸면 코드가 새로 만들어지고, 공개로 되돌릴 때는 그대로다", async () => {
-  const publicCode = await codeOf(memberA);
-  const [{ code: privateCode }] = await rowsOf<{ code: string }>("select public.set_chaekdeung_shelf_visibility($1,'code') as code", [memberA]);
-  assert.notEqual(privateCode, publicCode);
-  assert.equal((await rowsOf<{ shelf: unknown }>("select public.chaekdeung_shelf_by_code($1, null) as shelf", [publicCode]))[0].shelf, null);
-  const [{ code: again }] = await rowsOf<{ code: string }>("select public.set_chaekdeung_shelf_visibility($1,'public') as code", [memberA]);
-  assert.equal(again, privateCode);
-  await assert.rejects(db.query("select public.set_chaekdeung_shelf_visibility($1,'everyone')", [memberA]), { code: "23514" });
-});
-test("무작위 책장은 공개이고 책이 3권 이상인 책장에서만 뽑으며, 본인과 방금 본 책장은 빼 준다", async () => {
+test("무작위 책장은 책이 3권 이상인 책장에서만 뽑으며, 본인·방금 본 책장·정지된 회원의 책장은 빼 준다", async () => {
   const titles = await rowsOf<{ id: number }>("select id from public.books order by id limit 4");
   for (const user of [memberA, memberB, memberC]) for (const { id } of titles.slice(0, 3)) await shelve(user, id);
   await shelve(adminId, titles[0].id); // 1권뿐이라 대상이 아님
-  await db.query("update public.profiles set shelf_visibility='code' where id=$1", [memberC]);
-  const [codeA, codeB, codeC, codeAdmin] = [await codeOf(memberA), await codeOf(memberB), await codeOf(memberC), await codeOf(adminId)];
-  const pick = async (user: string | null, code: string | null) =>
-    (await rowsOf<{ code: string | null }>("select public.chaekdeung_random_shelf_code($1,$2,3) as code", [user, code]))[0].code;
+  await db.query("select public.set_chaekdeung_user_active($1,false)", [memberC]);
+  const pick = async (user: string | null, lastSeen: string | null) =>
+    (await rowsOf<{ owner: string | null }>("select public.chaekdeung_random_shelf($1,$2,3) as owner", [user, lastSeen]))[0].owner;
   const seen = new Set<string | null>();
   for (let index = 0; index < 40; index++) seen.add(await pick(null, null));
-  assert.deepEqual([...seen].sort(), [codeA, codeB].sort());
-  assert.ok(!seen.has(codeC) && !seen.has(codeAdmin));
+  assert.deepEqual([...seen].sort(), [memberA, memberB].sort());
   for (let index = 0; index < 10; index++) {
-    assert.equal(await pick(memberA, null), codeB, "본인 책장은 뽑지 않는다");
-    assert.equal(await pick(null, codeA), codeB, "방금 본 책장은 뽑지 않는다");
+    assert.equal(await pick(memberA, null), memberB, "본인 책장은 뽑지 않는다");
+    assert.equal(await pick(null, memberA), memberB, "방금 본 책장은 뽑지 않는다");
   }
-  assert.equal(await pick(memberA, codeB), null);
+  assert.equal(await pick(memberA, memberB), null);
 });
 
 // ---------------------------------------------------------------------------
@@ -378,25 +340,22 @@ test("팔로우: 본인 이름으로만, 자기 책장·중복은 불가, 내 �
   assert.equal((await rowsOf("select * from public.shelf_follows")).length, 1);
   assert.equal(await affected("delete from public.shelf_follows where owner_id=$1", [memberB]), 1);
 });
-test("팔로우한 책장 모아 보기: 주인이 '코드로만 보기'로 바꾸면 책 없이 비공개로만 표시된다", async () => {
+test("팔로우한 책장 모아 보기: 책장마다 주인과 책이 나오고, 정지된 회원의 책장은 빠진다", async () => {
   await shelve(memberB);
   await db.query("insert into public.shelf_follows(follower_id,owner_id) values ($1,$2)", [memberA, memberB]);
   const list = async () =>
-    (await rowsOf<{ shelves: { owner_name: string; visible: boolean; code: string | null; items: unknown[] }[] }>(
+    (await rowsOf<{ shelves: { owner_id: string; owner_name: string; items: unknown[] }[] }>(
       "select public.chaekdeung_followed_shelves($1) as shelves",
       [memberA],
     ))[0].shelves;
-  let [shelf] = await list();
-  assert.deepEqual([shelf.owner_name, shelf.visible, shelf.code, shelf.items.length], ["회원B", true, await codeOf(memberB), 1]);
-  await db.query("select public.set_chaekdeung_shelf_visibility($1,'code')", [memberB]);
-  [shelf] = await list();
-  assert.deepEqual([shelf.owner_name, shelf.visible, shelf.code, shelf.items.length], ["회원B", false, null, 0]);
-  const [byCode] = await rowsOf<{ shelf: { follower_count: number; viewer_follow_id: number | null } }>(
-    "select public.chaekdeung_shelf_by_code($1,$2) as shelf",
-    [await codeOf(memberB), memberA],
-  );
-  assert.equal(byCode.shelf.follower_count, 1);
-  assert.ok(byCode.shelf.viewer_follow_id);
+  const [shelf] = await list();
+  assert.deepEqual([shelf.owner_id, shelf.owner_name, shelf.items.length], [memberB, "회원B", 1]);
+  const view = (await shelfView(memberB, memberA))!;
+  assert.equal(view.follower_count, 1);
+  assert.ok(view.viewer_follow_id);
+  assert.equal((await shelfView(memberB, memberC))!.viewer_follow_id, null);
+  await db.query("select public.set_chaekdeung_user_active($1,false)", [memberB]);
+  assert.deepEqual(await list(), []);
 });
 
 // ---------------------------------------------------------------------------
@@ -446,13 +405,9 @@ test("RLS: 추천 메모는 책장 주인과 쓴 사람만 읽고, 회원은 추
   await actAs(memberB);
   assert.equal(await affected("delete from public.recommendations where id=$1", [id]), 1, "쓴 사람은 대기 중일 때 거둘 수 있다");
 });
-test("코드로 본 책장에서 방문자는 누가 놓고 갔는지만 보고, 메모는 주인과 쓴 사람에게만 담긴다", async () => {
+test("남의 책장에서 방문자는 누가 놓고 갔는지만 보고, 메모는 주인과 쓴 사람에게만 담긴다", async () => {
   await recommend();
-  const view = async (viewer: string | null) =>
-    (await rowsOf<{ shelf: { recommendations: { recommender_name: string; memo: string | null; mine: boolean }[] } }>(
-      "select public.chaekdeung_shelf_by_code($1,$2) as shelf",
-      [await codeOf(memberA), viewer],
-    ))[0].shelf.recommendations[0];
+  const view = async (viewer: string | null) => (await shelfView(memberA, viewer))!.recommendations[0];
   assert.deepEqual(await view(null), { ...(await view(null)), recommender_name: "회원B", memo: null, mine: false });
   assert.equal((await view(memberC)).memo, null);
   assert.deepEqual([(await view(memberB)).memo, (await view(memberB)).mine], ["꼭 읽어 보세요", true]);
@@ -469,10 +424,7 @@ test("꽂기: 책장 추가·추천 상태·추천 연결이 함께 바뀌고, �
   assert.equal(items.length, 1);
   assert.deepEqual([items[0].status, Number(items[0].recommendation_id)], ["to_read", id]);
   await assert.rejects(db.query("select * from public.decide_recommendation($1,$2,'return')", [id, memberA]), /RECOMMENDATION_NOT_PENDING/);
-  const [{ shelf }] = await rowsOf<{ shelf: { items: { recommended_by_name: string }[]; recommendations: unknown[] } }>(
-    "select public.chaekdeung_shelf_by_code($1, null) as shelf",
-    [await codeOf(memberA)],
-  );
+  const shelf = (await shelfView(memberA))!;
   assert.equal(shelf.items[0].recommended_by_name, "회원B");
   assert.equal(shelf.recommendations.length, 0);
 });

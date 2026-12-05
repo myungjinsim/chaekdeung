@@ -45,17 +45,15 @@ export const shelfAPI = {
   add: (payload) => api.post("/api/shelf", payload).then(data),
   setStatus: (id, status) => api.put(`/api/shelf/${id}`, { status }).then(data),
   remove: (id) => api.delete(`/api/shelf/${id}`),
-  code: () => api.get("/api/shelf/code").then(data),
-  rotateCode: () => api.post("/api/shelf/code/rotate").then(data),
-  setVisibility: (visibility) => api.put("/api/shelf/visibility", { visibility }).then(data),
-  // 남의 책장: 로그인했으면 토큰을 함께 보내 팔로우 여부를 받습니다.
-  byCode: (code) => api.get(`/api/shelves/${encodeURIComponent(code)}`).then(data),
+  // 남의 책장(주소 = 책장 주인의 회원 ID): 로그인했으면 토큰을 함께 보내 팔로우 여부를 받습니다.
+  byOwner: (ownerId) => api.get(`/api/shelves/${encodeURIComponent(ownerId)}`).then(data),
+  // 첫 화면의 무작위 책장. exclude에는 방금 본 책장의 주인 ID를 넣습니다.
   random: (exclude) => api.get("/api/shelves/random", { params: exclude ? { exclude } : {} }).then(data),
 };
 
 export const followAPI = {
   list: () => api.get("/api/follows").then(data),
-  follow: (code) => api.post("/api/follows", { code }).then(data),
+  follow: (ownerId) => api.post("/api/follows", { ownerId }).then(data),
   unfollow: (id) => api.delete(`/api/follows/${id}`),
 };
 
@@ -72,7 +70,7 @@ export const reviewAPI = {
 };
 
 export const recommendationAPI = {
-  // 남의 책장(code)에 책(goodsNo)과 메모를 놓고 갑니다.
+  // 남의 책장(ownerId)에 책(goodsNo)과 메모를 놓고 갑니다.
   create: (payload) => api.post("/api/recommendations", payload).then(data),
   received: () => api.get("/api/recommendations/received").then(data),
   sent: () => api.get("/api/recommendations/sent").then(data),

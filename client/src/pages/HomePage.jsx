@@ -8,7 +8,7 @@ import ShelfView from "../components/ShelfView";
 import { TopBooks, TopReviews } from "../components/Tops";
 import { Button, Display, ErrorText, Eyebrow, Notice, Page, SectionTitle } from "../components/ui";
 
-// 첫 화면: 공개 책장 가운데 무작위 한 개. 새로고침하거나 '다른 책장 보기'를 누르면 다른 사람의 책장이 나옵니다.
+// 첫 화면: 다른 회원의 책장 가운데 무작위 한 개. 새로고침하거나 '다른 책장 보기'를 누르면 다른 사람의 책장이 나옵니다.
 // 아래쪽에는 인기 TOP(가장 많이 꽂힌 책, 좋아요 많은 감상평)을 둡니다.
 
 const Section = styled.section`
@@ -20,7 +20,7 @@ const Lead = styled.p`
   font-size: 16px;
 `;
 const LAST_SHELF = "chaekdeung:last-shelf";
-// 직전에 본 책장이 연달아 나오지 않도록, 본 책장의 코드를 이 탭에만 기억해 둡니다.
+// 직전에 본 책장이 연달아 나오지 않도록, 본 책장(주인의 ID)을 이 탭에만 기억해 둡니다.
 const lastSeen = () => {
   try {
     return sessionStorage.getItem(LAST_SHELF) ?? undefined;
@@ -28,9 +28,9 @@ const lastSeen = () => {
     return undefined;
   }
 };
-const remember = (code) => {
+const remember = (ownerId) => {
   try {
-    sessionStorage.setItem(LAST_SHELF, code);
+    sessionStorage.setItem(LAST_SHELF, ownerId);
   } catch {
     /* 저장할 수 없는 환경에서는 건너뜁니다. */
   }
@@ -46,8 +46,8 @@ export default function HomePage() {
     queryFn: async () => {
       const picked = await shelfAPI.random(turn === 0 ? exclude : current);
       if (picked) {
-        remember(picked.code);
-        setCurrent(picked.code);
+        remember(picked.ownerId);
+        setCurrent(picked.ownerId);
       }
       return picked;
     },
@@ -74,7 +74,7 @@ export default function HomePage() {
               <Button type="button" disabled={isFetching} onClick={() => setTurn((value) => value + 1)}>
                 다른 책장 보기
               </Button>
-              <Link to={`/shelf/${shelf.code}`}>이 책장 주소로 가기</Link>
+              <Link to={`/shelf/${shelf.ownerId}`}>이 책장 주소로 가기</Link>
             </>
           }
         />
@@ -82,7 +82,7 @@ export default function HomePage() {
         <>
           <Eyebrow>책등</Eyebrow>
           <Display>읽은 책에는 색이 들어옵니다</Display>
-          <Lead>아직 둘러볼 공개 책장이 없습니다. 첫 책장의 주인이 되어 보세요.</Lead>
+          <Lead>아직 둘러볼 책장이 없습니다. 첫 책장의 주인이 되어 보세요.</Lead>
         </>
       )}
 

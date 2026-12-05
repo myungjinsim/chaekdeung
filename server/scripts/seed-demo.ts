@@ -17,7 +17,6 @@ type Member = {
   email: string;
   name: string;
   admin?: boolean;
-  codeOnly?: boolean;
   // [책 제목, 읽기 상태, (남의 책장에서 발견해 꽂았다면) 그 책장 주인]
   shelf: [title: string, status: Status, foundFrom?: string][];
   reviews?: [title: string, rating: number, body: string][];
@@ -85,7 +84,6 @@ const MEMBERS: Member[] = [
     key: "MEMBER_D",
     email: "chaekdeung.slow@example.com",
     name: "느린책갈피",
-    codeOnly: true,
     shelf: [
       ["스토너", "done"], ["참을 수 없는 존재의 가벼움", "reading"], ["노르웨이의 숲", "done"],
       ["호밀밭의 파수꾼", "to_read"], ["변신 시골의사", "to_read"], ["자기만의 방·3기니", "done"],
@@ -315,10 +313,6 @@ async function main() {
       "책등 사진 제보",
     );
   }
-
-  // 한 명은 '코드로만 보기'로 바꿔, 팔로우 목록의 "비공개" 표시와 코드 입력을 확인할 수 있게 합니다.
-  for (const member of MEMBERS.filter((entry) => entry.codeOnly))
-    must(await db.rpc("set_chaekdeung_shelf_visibility", { p_user_id: id(member.name), p_visibility: "code" }), "공개 설정");
 
   writeFileSync(".env.demo-accounts.local", lines.join("\n") + "\n", { mode: 0o600 });
   console.log(`예시 회원 ${MEMBERS.length}명(관리자 1명 포함)과 책장, 감상평, 좋아요, 팔로우, 추천, 책등 사진 제보를 만들었습니다.`);

@@ -12,7 +12,7 @@ import SpinePhotoToggle from "./SpinePhotoToggle";
 import useMyShelf from "../utils/useMyShelf";
 import { Button, Display, Eyebrow, SectionTitle, TextButton, Textarea } from "./ui";
 
-// 남의 책장 한 개를 보여 주는 화면 조각입니다(첫 화면의 무작위 책장, /shelf/<코드>가 함께 씁니다).
+// 남의 책장 한 개를 보여 주는 화면 조각입니다(첫 화면의 무작위 책장, /shelf/<회원 ID>가 함께 씁니다).
 // 읽기 전용이고, 회원은 팔로우하거나 책을 추천하고 갈 수 있습니다.
 
 const Head = styled.div`
@@ -70,7 +70,7 @@ export default function ShelfView({ shelf, eyebrow = "책장", actions = null, o
   const toLogin = () => navigate("/login", { state: { from: location } });
 
   const follow = useMutation({
-    mutationFn: () => (shelf.viewer.followId ? followAPI.unfollow(shelf.viewer.followId) : followAPI.follow(shelf.code)),
+    mutationFn: () => (shelf.viewer.followId ? followAPI.unfollow(shelf.viewer.followId) : followAPI.follow(shelf.ownerId)),
     onSuccess: () => {
       toast.success(shelf.viewer.followId ? "팔로우를 취소했습니다." : `${shelf.ownerName}의 책장을 팔로우했습니다.`);
       refresh();
@@ -78,7 +78,7 @@ export default function ShelfView({ shelf, eyebrow = "책장", actions = null, o
     onError: (error) => toast.error(messageOf(error)),
   });
   const recommend = useMutation({
-    mutationFn: () => recommendationAPI.create({ code: shelf.code, goodsNo: picked.goodsNo, memo: memo.trim() }),
+    mutationFn: () => recommendationAPI.create({ ownerId: shelf.ownerId, goodsNo: picked.goodsNo, memo: memo.trim() }),
     onSuccess: () => {
       toast.success("책을 놓고 갑니다. 책장 주인이 꽂을지 정합니다.");
       setPicked(null);
@@ -107,7 +107,6 @@ export default function ShelfView({ shelf, eyebrow = "책장", actions = null, o
           <Display>{shelf.ownerName}의 책장</Display>
           <Facts>
             {shelf.items.length}권 · 다 읽음 {done}권 · 팔로워 {shelf.followerCount}명
-            {shelf.visibility === "code" && " · 코드로만 볼 수 있는 책장"}
             {overlap !== null && overlap > 0 && (
               <strong style={{ color: "var(--ink)" }}> · 나와 겹치는 책 {overlap}권</strong>
             )}
@@ -140,7 +139,7 @@ export default function ShelfView({ shelf, eyebrow = "책장", actions = null, o
             label={`${shelf.ownerName}의 책장`}
             emptyText="아직 꽂힌 책이 없는 책장입니다."
             ownedBookIds={shelf.viewer.isOwner ? null : ownedBookIds}
-            onAdd={shelf.viewer.isOwner ? null : (item) => add(item.book, shelf.code)}
+            onAdd={shelf.viewer.isOwner ? null : (item) => add(item.book, shelf.ownerId)}
             addingBookId={addingBookId}
           />
         </ShelfSlot>
@@ -153,12 +152,12 @@ export default function ShelfView({ shelf, eyebrow = "책장", actions = null, o
       </ShelfBoard>
 
       {!shelf.viewer.isOwner && (
-        <Recommend aria-labelledby={`recommend-${shelf.code}`}>
+        <Recommend aria-labelledby={`recommend-${shelf.ownerId}`}>
           {!recommending ? (
             <p>
               <TextButton
                 type="button"
-                id={`recommend-${shelf.code}`}
+                id={`recommend-${shelf.ownerId}`}
                 onClick={() => (isAuthenticated ? setRecommending(true) : toLogin())}
               >
                 이 책장에 책 추천하고 가기
@@ -169,12 +168,12 @@ export default function ShelfView({ shelf, eyebrow = "책장", actions = null, o
             </p>
           ) : (
             <>
-              <SectionTitle id={`recommend-${shelf.code}`} style={{ marginBottom: 14 }}>
+              <SectionTitle id={`recommend-${shelf.ownerId}`} style={{ marginBottom: 14 }}>
                 책 추천하고 가기
               </SectionTitle>
               {!picked ? (
                 <BookSearch
-                  inputId={`recommend-search-${shelf.code}`}
+                  inputId={`recommend-search-${shelf.ownerId}`}
                   label="추천할 책의 제목이나 저자"
                   renderAction={(item) =>
                     onShelf.has(item.goodsNo) ? (
@@ -200,11 +199,11 @@ export default function ShelfView({ shelf, eyebrow = "책장", actions = null, o
                       다른 책 고르기
                     </TextButton>
                   </p>
-                  <label htmlFor={`memo-${shelf.code}`} style={{ fontWeight: 700, fontSize: 13 }}>
+                  <label htmlFor={`memo-${shelf.ownerId}`} style={{ fontWeight: 700, fontSize: 13 }}>
                     추천하는 이유 (책장 주인만 읽습니다)
                   </label>
                   <Textarea
-                    id={`memo-${shelf.code}`}
+                    id={`memo-${shelf.ownerId}`}
                     value={memo}
                     onChange={(event) => setMemo(event.target.value)}
                     maxLength={200}

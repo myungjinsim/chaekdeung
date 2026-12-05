@@ -16,17 +16,9 @@ export const remove = asyncHandler<IdParams>(async (req, res) => {
   await service.removeShelfItem(req.params.id, req.accessToken!);
   res.status(204).send();
 });
-export const code = asyncHandler(async (req, res) => {
-  res.set("Cache-Control", "no-store").json({ data: await service.getMyShelfCode(req.auth!, req.accessToken!) });
-});
-export const rotateCode = asyncHandler(async (req, res) => {
-  res.set("Cache-Control", "no-store").json({ data: await service.rotateShelfCode(req.auth!) });
-});
-export const visibility = asyncHandler(async (req, res) => {
-  res.set("Cache-Control", "no-store").json({ data: await service.setShelfVisibility(req.body, req.auth!) });
-});
-export const shared = asyncHandler<{ code: string }>(async (req, res) => {
-  res.set("Cache-Control", "no-store").json({ data: await service.getSharedShelf(req.params.code, req.auth) });
+// 남의 책장: 주소의 :userId는 책장 주인의 회원 ID입니다.
+export const shared = asyncHandler<{ userId: string }>(async (req, res) => {
+  res.json({ data: await service.getSharedShelf(req.params.userId, req.auth) });
 });
 export const random = asyncHandler(async (req, res) => {
   res.set("Cache-Control", "no-store").json({ data: await service.getRandomShelf(req.query.exclude, req.auth) });

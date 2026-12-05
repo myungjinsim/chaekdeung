@@ -29,7 +29,6 @@ const profile: ProfileRow = {
   provider: "email",
   user_type: "user",
   is_active: true,
-  shelf_visibility: "public",
   created_at: "2026-01-01",
   updated_at: "2026-01-01",
 };
@@ -58,7 +57,7 @@ const publicRoutes = [
   "/api/reviews?bookId=7",
   "/api/reviews/popular",
   "/api/shelves/random",
-  "/api/shelves/NWRH4A2A",
+  "/api/shelves/22222222-2222-4222-8222-222222222222",
 ];
 test.each(publicRoutes)("비회원도 %s 를 읽을 수 있다(토큰 검증 없이)", async (url) => {
   expect((await request(app).get(url)).status).toBe(200);
@@ -75,9 +74,6 @@ const memberRoutes: [string, string][] = [
   ["post", "/api/shelf"],
   ["put", "/api/shelf/3"],
   ["delete", "/api/shelf/3"],
-  ["get", "/api/shelf/code"],
-  ["post", "/api/shelf/code/rotate"],
-  ["put", "/api/shelf/visibility"],
   ["get", "/api/reviews/liked"],
   ["post", "/api/reviews"],
   ["put", "/api/reviews/5"],
@@ -162,30 +158,16 @@ test("회원의 쓰기 요청은 요청 본문의 ID가 아니라 검증한 계�
 });
 
 test("남의 책장은 비회원에게 그대로, 로그인한 회원에게는 '보는 사람'과 함께 전달된다", async () => {
-  await request(app).get("/api/shelves/NWRH4A2A");
-  expect(shelf.getSharedShelf).toHaveBeenLastCalledWith("NWRH4A2A", undefined);
-  await request(app).get("/api/shelves/NWRH4A2A").set("Authorization", "Bearer member-token");
-  expect(shelf.getSharedShelf).toHaveBeenLastCalledWith("NWRH4A2A", expect.objectContaining({ id: profile.id }));
-  await request(app).get("/api/shelves/random?exclude=NWRH4A2A");
-  expect(shelf.getRandomShelf).toHaveBeenLastCalledWith("NWRH4A2A", undefined);
+  const owner = "22222222-2222-4222-8222-222222222222";
+  await request(app).get(`/api/shelves/${owner}`);
+  expect(shelf.getSharedShelf).toHaveBeenLastCalledWith(owner, undefined);
+  await request(app).get(`/api/shelves/${owner}`).set("Authorization", "Bearer member-token");
+  expect(shelf.getSharedShelf).toHaveBeenLastCalledWith(owner, expect.objectContaining({ id: profile.id }));
+  await request(app).get(`/api/shelves/random?exclude=${owner}`);
+  expect(shelf.getRandomShelf).toHaveBeenLastCalledWith(owner, undefined);
   // 토큰을 보냈는데 유효하지 않으면 비회원으로 넘기지 않고 401로 알린다
   client.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { status: 401, message: "bad jwt" } });
-  expect((await request(app).get("/api/shelves/NWRH4A2A").set("Authorization", "Bearer forged")).status).toBe(401);
-});
-
-test("책장 코드 입력은 횟수를 제한하고, 틀린 코드의 응답은 모두 같다", async () => {
-  jest.mocked(shelf.getSharedShelf).mockRejectedValue(new HttpError(404, "이 코드로 열 수 있는 책장이 없습니다."));
-  const bodies = new Set<string>();
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const result = await request(app).get(`/api/shelves/${attempt % 2 ? "ZZZZZZZZ" : "bad-code"}`);
-    expect(result.status).toBe(404);
-    bodies.add(JSON.stringify(result.body));
-  }
-  expect(bodies.size).toBe(1);
-  const blocked = await request(app).get("/api/shelves/NWRH4A2A");
-  expect(blocked.status).toBe(429);
-  expect(blocked.headers["retry-after"]).toBeDefined();
-  expect(shelf.getSharedShelf).toHaveBeenCalledTimes(30);
+  expect((await request(app).get(`/api/shelves/${owner}`).set("Authorization", "Bearer forged")).status).toBe(401);
 });
 
 test("예스24 검색은 회원 한 명이 1분에 20번까지만 할 수 있다", async () => {

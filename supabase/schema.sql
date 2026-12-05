@@ -16,20 +16,9 @@ create table if not exists public.profiles (
   provider text not null default 'email',
   user_type text not null default 'user' check (user_type in ('user','admin')),
   is_active boolean not null default true,
-  -- 책장 공개 설정: public = 누구나 읽기 전용으로 볼 수 있음(기본), code = 책장 코드를 아는 사람만
-  shelf_visibility text not null default 'public' check (shelf_visibility in ('public','code')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint chaekdeung_profile_name check (length(btrim(name)) between 1 and 80)
-);
-
--- [책장 코드] 회원마다 한 개. 책장을 찾아가는 주소(/shelf/<코드>)입니다.
--- '코드로만 보기'로 설정한 책장은 이 코드를 아는 사람만 읽을 수 있습니다.
--- 프로필과 분리해 두어 관리자용 회원 목록이나 프로필 조회에 코드가 섞여 나가지 않습니다.
-create table if not exists public.shelf_codes (
-  user_id uuid primary key references public.profiles(id) on delete cascade,
-  code text not null unique check (code ~ '^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$'),
-  created_at timestamptz not null default now()
 );
 
 -- [책] 모든 회원이 함께 쓰는 공용 책 목록입니다. 같은 책은 한 행만 있습니다(예스24 상품번호로 구분).
@@ -233,45 +222,7 @@ drop trigger if exists chaekdeung_review_likes_count on public.review_likes;
 create trigger chaekdeung_review_likes_count after insert or delete on public.review_likes
   for each row execute function public.chaekdeung_sync_like_count();
 
--- [책장 코드 만들기] 헷갈리는 글자(0·1·I·O)를 뺀 32자에서 8자를 뽑습니다(40비트).
--- gen_random_uuid()는 운영체제의 암호학적 난수를 씁니다. UUID v4에서 고정 비트가 없는 앞 5바이트만 사용합니다.
-create or replace function public.chaekdeung_new_shelf_code() returns text
-language plpgsql volatile set search_path='' as $$
-declare
-  alphabet constant text := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-  raw bytea := substring(uuid_send(gen_random_uuid()) from 1 for 5);
-  bits bigint := 0;
-  code text := '';
-begin
-  for i in 0..4 loop
-    bits := (bits << 8) | get_byte(raw, i)::bigint;
-  end loop;
-  for i in 0..7 loop
-    code := code || substr(alphabet, 1 + ((bits >> (5 * i)) & 31::bigint)::int, 1);
-  end loop;
-  return code;
-end $$;
-
--- 회원의 책장 코드를 새로 정합니다(처음 만들 때와 '코드 새로 만들기'에 함께 씁니다).
--- 이전 코드는 같은 행에서 덮어쓰므로 바꾸는 즉시 쓸 수 없습니다. 우연히 겹치면 다시 뽑습니다.
-create or replace function public.chaekdeung_assign_shelf_code(p_user_id uuid) returns text
-language plpgsql security invoker set search_path='' as $$
-declare new_code text;
-begin
-  for attempt in 1..5 loop
-    new_code := public.chaekdeung_new_shelf_code();
-    begin
-      insert into public.shelf_codes(user_id, code) values (p_user_id, new_code)
-        on conflict (user_id) do update set code = excluded.code, created_at = now();
-      return new_code;
-    exception when unique_violation then
-      null;
-    end;
-  end loop;
-  raise exception 'SHELF_CODE_RETRY';
-end $$;
-
--- [가입] 비밀번호의 저장·검증은 Supabase Auth가 맡습니다. 여기서는 프로필과 책장 코드만 만듭니다.
+-- [가입] 비밀번호의 저장·검증은 Supabase Auth가 맡습니다. 여기서는 앱 프로필만 만듭니다.
 -- 역할은 가입 정보(metadata)에 무엇이 들어 있든 항상 일반 회원(user)으로 시작합니다.
 create or replace function public.chaekdeung_handle_new_user() returns trigger
 language plpgsql security definer set search_path='' as $$
@@ -285,32 +236,18 @@ begin
     coalesce(new.raw_app_meta_data->>'provider', 'email')
   )
   on conflict (id) do nothing;
-  if not exists (select 1 from public.shelf_codes where user_id = new.id) then
-    perform public.chaekdeung_assign_shelf_code(new.id);
-  end if;
   return new;
 end $$;
 drop trigger if exists chaekdeung_auth_user_created on auth.users;
 create trigger chaekdeung_auth_user_created after insert on auth.users
   for each row execute function public.chaekdeung_handle_new_user();
 
--- 이 파일을 실행하기 전에 가입한 계정에도 프로필과 책장 코드를 만들어 줍니다.
+-- 이 파일을 실행하기 전에 가입한 계정에도 프로필을 만들어 줍니다.
 insert into public.profiles(id, email, name, avatar, provider)
 select id, coalesce(email, ''),
   left(coalesce(nullif(btrim(raw_user_meta_data->>'name'), ''), nullif(btrim(raw_user_meta_data->>'full_name'), ''), '독자'), 80),
   coalesce(raw_user_meta_data->>'avatar_url', ''), coalesce(raw_app_meta_data->>'provider', 'email')
 from auth.users on conflict (id) do nothing;
-do $$
-declare missing record;
-begin
-  for missing in
-    select p.id from public.profiles p
-    where not exists (select 1 from public.shelf_codes c where c.user_id = p.id)
-  loop
-    perform public.chaekdeung_assign_shelf_code(missing.id);
-  end loop;
-end $$;
-
 
 -- ============================================================================
 -- 3. 서버만 부르는 함수 (service_role 전용)
@@ -335,7 +272,7 @@ begin
   return query update public.profiles set user_type = p_user_type where id = p_user_id returning *;
 end $$;
 
--- 계정 정지·해제(관리자) 또는 본인 탈퇴에 씁니다. 정지된 계정의 책장은 코드로도 열리지 않게 코드를 지웁니다.
+-- 계정 정지·해제(관리자) 또는 본인 탈퇴에 씁니다. 정지된 계정의 책장은 남에게 보이지 않습니다.
 create or replace function public.set_chaekdeung_user_active(p_user_id uuid, p_active boolean)
 returns setof public.profiles language plpgsql security invoker set search_path='' as $$
 declare target public.profiles;
@@ -347,13 +284,6 @@ begin
      and (select count(*) from public.profiles where user_type = 'admin' and is_active) <= 1 then
     raise exception 'LAST_ADMIN';
   end if;
-  if p_active then
-    if not exists (select 1 from public.shelf_codes where user_id = p_user_id) then
-      perform public.chaekdeung_assign_shelf_code(p_user_id);
-    end if;
-  else
-    delete from public.shelf_codes where user_id = p_user_id;
-  end if;
   return query update public.profiles set is_active = p_active where id = p_user_id returning *;
 end $$;
 
@@ -361,25 +291,6 @@ create or replace function public.deactivate_chaekdeung_account(p_user_id uuid)
 returns void language plpgsql security invoker set search_path='' as $$
 begin
   perform public.set_chaekdeung_user_active(p_user_id, false);
-end $$;
-
--- 책장 공개 설정 바꾸기. '코드로만 보기'로 바꿀 때는 코드를 새로 만듭니다.
--- 공개였던 동안 알려진 주소(코드)로는 더 이상 열 수 없게 하기 위해서입니다. 바뀐 뒤의 코드를 돌려줍니다.
-create or replace function public.set_chaekdeung_shelf_visibility(p_user_id uuid, p_visibility text)
-returns text language plpgsql security invoker set search_path='' as $$
-declare
-  previous text;
-  current_code text;
-begin
-  if p_visibility not in ('public','code') then raise exception 'INVALID_VISIBILITY' using errcode='23514'; end if;
-  select shelf_visibility into previous from public.profiles where id = p_user_id and is_active for update;
-  if not found then raise exception 'USER_NOT_FOUND'; end if;
-  update public.profiles set shelf_visibility = p_visibility where id = p_user_id;
-  if previous = 'public' and p_visibility = 'code' then
-    return public.chaekdeung_assign_shelf_code(p_user_id);
-  end if;
-  select code into current_code from public.shelf_codes where user_id = p_user_id;
-  return coalesce(current_code, public.chaekdeung_assign_shelf_code(p_user_id));
 end $$;
 
 -- [인기 TOP] 가장 많이 꽂힌 책. 누가 꽂았는지는 내보내지 않고 권수만 셉니다.
@@ -408,17 +319,15 @@ language sql stable security invoker set search_path='' as $$
   from public.books b where b.id = any(p_book_ids);
 $$;
 
--- [책장 코드로 읽기] 코드가 맞는 책장 한 개만 돌려줍니다. 맞는 코드가 없으면 null입니다.
--- 공개 책장과 '코드로만 보기' 책장 모두 이 함수로 엽니다(코드가 책장의 주소).
--- 서버(service_role)만 부를 수 있어, 브라우저가 Supabase에 직접 요청해 코드를 맞혀 볼 수 없고
--- 반드시 서버의 요청 횟수 제한을 거칩니다. 주인의 이메일은 내보내지 않습니다.
--- 놓여 있는 추천은 책과 "누가 놓고 갔는지"만 담고, 메모는 책장 주인과 쓴 사람이 볼 때만 담습니다.
-create or replace function public.chaekdeung_shelf_by_code(p_code text, p_viewer_id uuid default null)
+-- [남의 책장 보기] 회원 한 명의 책장을 한 번에 돌려줍니다(없는 회원·정지된 회원이면 null).
+-- 책장은 누구나 읽을 수 있고, 주소는 그 회원의 ID입니다(/shelf/<회원 ID>). 이메일은 내보내지 않습니다.
+-- 책장 옆에 놓여 있는 추천은 책과 "누가 놓고 갔는지"만 담고, 메모는 책장 주인과 쓴 사람이 볼 때만 담습니다.
+-- (추천 표는 RLS로 주인과 쓴 사람만 읽을 수 있어, 방문자용 정보는 이 함수가 메모를 빼고 내보냅니다.)
+create or replace function public.chaekdeung_shelf_view(p_owner_id uuid, p_viewer_id uuid default null)
 returns jsonb language sql stable security invoker set search_path='' as $$
   select jsonb_build_object(
     'owner_id', p.id,
     'owner_name', p.name,
-    'visibility', p.shelf_visibility,
     'follower_count', (
       select count(*) from public.shelf_follows f
       join public.profiles fp on fp.id = f.follower_id and fp.is_active
@@ -463,51 +372,42 @@ returns jsonb language sql stable security invoker set search_path='' as $$
       where rc.owner_id = p.id and rc.status = 'pending'
     ), '[]'::jsonb)
   )
-  from public.shelf_codes c
-  join public.profiles p on p.id = c.user_id and p.is_active
-  where c.code = p_code;
+  from public.profiles p
+  where p.id = p_owner_id and p.is_active;
 $$;
 
--- [첫 화면] 공개 책장 가운데 무작위로 하나를 골라 그 코드를 돌려줍니다.
+-- [첫 화면] 책장 가운데 무작위로 하나를 골라 그 주인의 ID를 돌려줍니다.
 -- 책이 너무 적은 책장, 보는 사람 본인의 책장, 방금 본 책장은 뽑지 않습니다.
-create or replace function public.chaekdeung_random_shelf_code(
-  p_exclude_user_id uuid default null, p_exclude_code text default null, p_min_books integer default 3)
-returns text language sql volatile security invoker set search_path='' as $$
-  select c.code
-  from public.shelf_codes c
-  join public.profiles p on p.id = c.user_id and p.is_active and p.shelf_visibility = 'public'
-  where (p_exclude_user_id is null or c.user_id <> p_exclude_user_id)
-    and (p_exclude_code is null or c.code <> p_exclude_code)
-    and (select count(*) from public.shelf_items s where s.user_id = c.user_id) >= greatest(coalesce(p_min_books, 3), 1)
+create or replace function public.chaekdeung_random_shelf(
+  p_exclude_user_id uuid default null, p_exclude_owner_id uuid default null, p_min_books integer default 3)
+returns uuid language sql volatile security invoker set search_path='' as $$
+  select p.id
+  from public.profiles p
+  where p.is_active
+    and (p_exclude_user_id is null or p.id <> p_exclude_user_id)
+    and (p_exclude_owner_id is null or p.id <> p_exclude_owner_id)
+    and (select count(*) from public.shelf_items s where s.user_id = p.id) >= greatest(coalesce(p_min_books, 3), 1)
   order by random()
   limit 1;
 $$;
 
--- [팔로우한 책장 모아 보기] 팔로우한 책장마다 한 줄. 주인이 '코드로만 보기'로 바꿨거나 정지된 책장은
--- 닉네임만 남기고 책은 내보내지 않습니다(visible = false).
+-- [팔로우한 책장 모아 보기] 팔로우한 책장마다 한 줄(주인의 ID·닉네임과 책들). 정지된 회원의 책장은 빼고 돌려줍니다.
 create or replace function public.chaekdeung_followed_shelves(p_follower_id uuid)
 returns jsonb language sql stable security invoker set search_path='' as $$
-  select coalesce(jsonb_agg(row_data order by followed_at desc, follow_id desc), '[]'::jsonb)
-  from (
-    select f.id as follow_id, f.created_at as followed_at,
-      jsonb_build_object(
-        'follow_id', f.id,
-        'followed_at', f.created_at,
-        'owner_name', p.name,
-        'visible', v.visible,
-        'code', case when v.visible then c.code end,
-        'items', case when v.visible then coalesce((
-          select jsonb_agg(jsonb_build_object('id', s.id, 'status', s.status, 'book', to_jsonb(b)) order by s.added_at, s.id)
-          from public.shelf_items s join public.books b on b.id = s.book_id
-          where s.user_id = p.id
-        ), '[]'::jsonb) else '[]'::jsonb end
-      ) as row_data
-    from public.shelf_follows f
-    join public.profiles p on p.id = f.owner_id
-    left join public.shelf_codes c on c.user_id = p.id
-    cross join lateral (select (p.is_active and p.shelf_visibility = 'public' and c.code is not null) as visible) v
-    where f.follower_id = p_follower_id
-  ) followed;
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'follow_id', f.id,
+    'followed_at', f.created_at,
+    'owner_id', p.id,
+    'owner_name', p.name,
+    'items', coalesce((
+      select jsonb_agg(jsonb_build_object('id', s.id, 'status', s.status, 'book', to_jsonb(b)) order by s.added_at, s.id)
+      from public.shelf_items s join public.books b on b.id = s.book_id
+      where s.user_id = p.id
+    ), '[]'::jsonb)
+  ) order by f.created_at desc, f.id desc), '[]'::jsonb)
+  from public.shelf_follows f
+  join public.profiles p on p.id = f.owner_id and p.is_active
+  where f.follower_id = p_follower_id;
 $$;
 
 -- [추천 놓고 가기] 규칙을 한 곳에서 검사합니다: 자기 책장 불가, 이미 꽂힌 책 불가,
@@ -625,15 +525,15 @@ begin
 end $$;
 
 -- ============================================================================
--- 4. 행 수준 보안(RLS) — 모든 표에 적용합니다.
---   비회원(anon)        : 책, 감상평, 공개 책장을 읽기만 합니다.
---   회원(authenticated) : 자기 책장·감상평·좋아요·팔로우·제보만 쓰고, 추천은 받은 것과 보낸 것만 읽습니다.
---   관리자              : 전체 관리. 책등 사진 제보 승인·반려.
+-- 4. 행 수준 보안(RLS) — 모든 표(8개)에 적용합니다. 규칙은 세 줄입니다.
+--   ① 책장·감상평·책은 누구나 읽고, 쓰기는 본인 것만, 관리자는 전체.
+--   ② 추천 메모는 책장 주인과 쓴 사람만 읽는다.
+--   ③ 심사 중인 책등 사진 제보는 제보자와 관리자만 읽는다.
+-- (좋아요·팔로우·프로필은 본인 것만 읽고 씁니다.)
 -- Express는 회원의 쓰기 요청을 서버 Secret key가 아니라 요청자의 토큰으로 보내므로
 -- 누구의 행인지, 관리자인지는 아래 정책이 판단합니다.
 -- ============================================================================
 alter table public.profiles enable row level security;
-alter table public.shelf_codes enable row level security;
 alter table public.books enable row level security;
 alter table public.shelf_items enable row level security;
 alter table public.reviews enable row level security;
@@ -651,14 +551,8 @@ create or replace function public.chaekdeung_is_admin() returns boolean
 language sql stable security definer set search_path='' as $$
   select exists (select 1 from public.profiles where id = (select auth.uid()) and is_active and user_type = 'admin');
 $$;
--- 그 회원의 책장이 공개인지(주인이 활성 계정이고 공개 설정인지)만 알려 줍니다.
-create or replace function public.chaekdeung_shelf_is_public(p_user_id uuid) returns boolean
-language sql stable security definer set search_path='' as $$
-  select exists (select 1 from public.profiles where id = p_user_id and is_active and shelf_visibility = 'public');
-$$;
-
 -- profiles: 본인 행만 읽고(관리자는 전체), 본인 이름·아바타만 고칩니다.
--- 역할·활성 여부·책장 공개 설정은 열 권한으로 막고 서버 함수로만 바꿉니다.
+-- 역할·활성 여부는 열 권한으로 막고 서버 함수로만 바꿉니다.
 drop policy if exists chaekdeung_profiles_select on public.profiles;
 drop policy if exists chaekdeung_profiles_update on public.profiles;
 create policy chaekdeung_profiles_select on public.profiles
@@ -668,13 +562,6 @@ create policy chaekdeung_profiles_update on public.profiles
   for update to authenticated
   using (id = (select auth.uid()) and is_active)
   with check (id = (select auth.uid()) and is_active);
-
--- shelf_codes: 본인 코드만 읽습니다. 관리자에게도 다른 회원의 코드는 보이지 않습니다.
--- 코드를 바꾸는 일은 서버가 함수를 불러서만 합니다(쓰기 정책 없음).
-drop policy if exists chaekdeung_shelf_codes_select on public.shelf_codes;
-create policy chaekdeung_shelf_codes_select on public.shelf_codes
-  for select to authenticated
-  using (user_id = (select auth.uid()));
 
 -- books: 누구나 읽습니다. 추가는 서버만(예스24에서 직접 가져온 값), 수정·삭제는 관리자만.
 drop policy if exists chaekdeung_books_select on public.books;
@@ -688,20 +575,13 @@ create policy chaekdeung_books_update on public.books
 create policy chaekdeung_books_delete on public.books
   for delete to authenticated using (public.chaekdeung_is_admin());
 
--- shelf_items: 공개 책장은 누구나 읽고, '코드로만 보기' 책장은 본인(과 관리자)만 읽습니다.
--- 코드를 아는 사람의 읽기는 이 정책을 열지 않고 chaekdeung_shelf_by_code 함수로만 처리합니다.
--- 쓰기는 본인 책장에만(관리자는 전체). 다른 회원 이름으로 꽂을 수 없습니다.
+-- shelf_items(책장): 누구나 읽습니다. 쓰기는 본인 책장에만(관리자는 전체). 다른 회원 이름으로 꽂을 수 없습니다.
 drop policy if exists chaekdeung_shelf_items_select on public.shelf_items;
 drop policy if exists chaekdeung_shelf_items_insert on public.shelf_items;
 drop policy if exists chaekdeung_shelf_items_update on public.shelf_items;
 drop policy if exists chaekdeung_shelf_items_delete on public.shelf_items;
 create policy chaekdeung_shelf_items_select on public.shelf_items
-  for select to anon, authenticated
-  using (
-    user_id = (select auth.uid())
-    or public.chaekdeung_shelf_is_public(user_id)
-    or public.chaekdeung_is_admin()
-  );
+  for select to anon, authenticated using (true);
 create policy chaekdeung_shelf_items_insert on public.shelf_items
   for insert to authenticated
   with check (public.chaekdeung_is_active_member() and user_id = (select auth.uid()));
@@ -764,7 +644,7 @@ create policy chaekdeung_follows_delete on public.shelf_follows
   using (follower_id = (select auth.uid()));
 
 -- recommendations: 메모가 들어 있으므로 책장 주인과 쓴 사람(과 관리자)만 읽습니다.
--- 방문자에게 보이는 "누가 놓고 갔는지"는 메모를 뺀 채 chaekdeung_shelf_by_code 함수가 내보냅니다.
+-- 방문자에게 보이는 "누가 놓고 갔는지"는 메모를 뺀 채 chaekdeung_shelf_view 함수가 내보냅니다.
 -- 등록과 결정(꽂기·돌려보내기)은 서버 함수로만 합니다(회원용 추가·수정 정책 없음).
 -- 쓴 사람은 대기 중일 때 거둘 수 있고, 관리자는 부적절한 추천을 고치거나 지울 수 있습니다.
 drop policy if exists chaekdeung_recommendations_select on public.recommendations;
@@ -816,7 +696,7 @@ create policy chaekdeung_spine_delete on public.spine_submissions
 -- 정책은 "어떤 행인가", 권한은 "어떤 열에 어떤 명령인가"를 정합니다.
 -- 회원이 역할, 좋아요 수, 다 읽은 날, 추천·제보 상태, 책의 이미지 주소를 직접 바꿀 수 없게 열 단위로 허용합니다.
 -- ============================================================================
-revoke all on table public.profiles, public.shelf_codes, public.books, public.shelf_items, public.reviews,
+revoke all on table public.profiles, public.books, public.shelf_items, public.reviews,
   public.review_likes, public.shelf_follows, public.recommendations, public.spine_submissions
   from anon, authenticated;
 grant usage on schema public to anon, authenticated, service_role;
@@ -825,8 +705,6 @@ grant select on table public.books, public.reviews, public.shelf_items to anon, 
 
 grant select on table public.profiles to authenticated;
 grant update (name, avatar) on table public.profiles to authenticated;
-
-grant select on table public.shelf_codes to authenticated;
 
 grant update (title, author, publisher, published_on, page_count, width_mm, height_mm, thickness_mm, color)
   on table public.books to authenticated;
@@ -855,7 +733,7 @@ grant insert (book_id, submitter_id, image_path, width_px, height_px) on table p
 grant usage, select on sequence public.shelf_items_id_seq, public.reviews_id_seq, public.shelf_follows_id_seq,
   public.spine_submissions_id_seq to authenticated;
 
-grant select, insert, update, delete on table public.profiles, public.shelf_codes, public.books, public.shelf_items,
+grant select, insert, update, delete on table public.profiles, public.books, public.shelf_items,
   public.reviews, public.review_likes, public.shelf_follows, public.recommendations, public.spine_submissions
   to service_role;
 grant usage, select, update on sequence public.books_id_seq, public.shelf_items_id_seq, public.reviews_id_seq,
@@ -864,30 +742,29 @@ grant usage, select, update on sequence public.books_id_seq, public.shelf_items_
 -- 함수: 브라우저 역할(anon·authenticated)은 관리용 함수를 부를 수 없습니다.
 revoke all on function
   public.chaekdeung_touch_updated_at(), public.chaekdeung_shelf_item_dates(), public.chaekdeung_sync_like_count(),
-  public.chaekdeung_new_shelf_code(), public.chaekdeung_assign_shelf_code(uuid), public.chaekdeung_handle_new_user(),
+  public.chaekdeung_handle_new_user(),
   public.set_chaekdeung_user_type(uuid, text), public.set_chaekdeung_user_active(uuid, boolean),
-  public.deactivate_chaekdeung_account(uuid), public.set_chaekdeung_shelf_visibility(uuid, text),
+  public.deactivate_chaekdeung_account(uuid),
   public.chaekdeung_popular_books(integer), public.chaekdeung_book_stats(bigint[]),
-  public.chaekdeung_shelf_by_code(text, uuid), public.chaekdeung_random_shelf_code(uuid, text, integer),
+  public.chaekdeung_shelf_view(uuid, uuid), public.chaekdeung_random_shelf(uuid, uuid, integer),
   public.chaekdeung_followed_shelves(uuid),
   public.create_recommendation(uuid, uuid, bigint, text), public.decide_recommendation(bigint, uuid, text),
   public.approve_spine_submission(bigint, uuid, text),
-  public.chaekdeung_is_active_member(), public.chaekdeung_is_admin(), public.chaekdeung_shelf_is_public(uuid)
+  public.chaekdeung_is_active_member(), public.chaekdeung_is_admin()
   from public, anon, authenticated;
 grant execute on function
-  public.chaekdeung_new_shelf_code(), public.chaekdeung_assign_shelf_code(uuid),
   public.set_chaekdeung_user_type(uuid, text), public.set_chaekdeung_user_active(uuid, boolean),
-  public.deactivate_chaekdeung_account(uuid), public.set_chaekdeung_shelf_visibility(uuid, text),
+  public.deactivate_chaekdeung_account(uuid),
   public.chaekdeung_popular_books(integer), public.chaekdeung_book_stats(bigint[]),
-  public.chaekdeung_shelf_by_code(text, uuid), public.chaekdeung_random_shelf_code(uuid, text, integer),
+  public.chaekdeung_shelf_view(uuid, uuid), public.chaekdeung_random_shelf(uuid, uuid, integer),
   public.chaekdeung_followed_shelves(uuid),
   public.create_recommendation(uuid, uuid, bigint, text), public.decide_recommendation(bigint, uuid, text),
   public.approve_spine_submission(bigint, uuid, text)
   to service_role;
--- 정책이 부르는 보조 함수는 정책이 적용되는 모든 역할이 실행할 수 있어야 합니다.
+-- 정책이 부르는 보조 함수는 정책이 적용되는 역할이 실행할 수 있어야 합니다.
 -- (비회원이 부르면 "회원 아님·관리자 아님"만 돌려주므로 알려지는 정보가 없습니다.)
-grant execute on function public.chaekdeung_is_active_member(), public.chaekdeung_is_admin(),
-  public.chaekdeung_shelf_is_public(uuid) to anon, authenticated, service_role;
+grant execute on function public.chaekdeung_is_active_member(), public.chaekdeung_is_admin()
+  to anon, authenticated, service_role;
 
 -- ============================================================================
 -- 6. 책등 사진 저장소 (Supabase Storage)

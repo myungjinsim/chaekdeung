@@ -40,13 +40,13 @@ async function present(rows: RecommendationRow[]) {
 }
 
 // 남의 책장에 책 추천을 놓고 가기.
-// 대상 책장은 코드(주소)로, 책은 예스24 상품번호로, 추천한 사람은 검증한 계정으로 정합니다.
+// 대상 책장은 주인의 회원 ID로, 책은 예스24 상품번호로, 추천한 사람은 검증한 계정으로 정합니다.
 // 규칙(자기 책장 불가, 이미 꽂힌 책 불가, 대기 중 중복 불가, 대기 중 3권까지)은 DB 함수가 한꺼번에 검사합니다.
 export async function createRecommendation(body: unknown, user: AppUser) {
   const input = objectBody(body);
   const memo = textField(input.memo, "memo", true, 200);
   const goodsNo = goodsNoField(input.goodsNo);
-  const ownerId = await resolveShelfOwner(input.code);
+  const ownerId = await resolveShelfOwner(input.ownerId);
   if (ownerId === user.id) throw new HttpError(400, "자기 책장에는 추천을 놓을 수 없습니다.");
   const book = await ensureBookByGoodsNo(goodsNo, user.id);
   const { data, error } = await getSupabase().rpc("create_recommendation", {

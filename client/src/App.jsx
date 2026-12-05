@@ -6,6 +6,7 @@ import "react-toastify/dist/ReactToastify.css";
 import { AuthProvider } from "./contexts/AuthContext";
 import GlobalStyles from "./styles/GlobalStyles";
 import Header from "./components/Header";
+import Footer from "./components/Footer";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
 import AuthCallbackHandler from "./components/AuthCallbackHandler";
@@ -30,7 +31,7 @@ const queryClient = new QueryClient({
 function App() {
   // 소셜 로그인을 마치고 돌아오는 주소는 라우터 밖에서 처리합니다.
   if (window.location.pathname === "/auth/callback") return <AuthCallbackHandler />;
-  // /shelf/<코드> 주소로 바로 들어오면 앱 안의 책장 화면으로 옮깁니다.
+  // /shelf/<회원 ID> 주소로 바로 들어오면 앱 안의 책장 화면으로 옮깁니다.
   const direct = window.location.pathname.match(/^\/shelf\/([^/]+)\/?$/);
   if (direct) {
     window.location.replace(`/#/shelf/${encodeURIComponent(direct[1])}`);
@@ -46,7 +47,7 @@ function App() {
           <Routes>
             {/* 누구나 볼 수 있는 화면 */}
             <Route path="/" element={<HomePage />} />
-            <Route path="/shelf/:code" element={<SharedShelfPage />} />
+            <Route path="/shelf/:userId" element={<SharedShelfPage />} />
             <Route path="/books" element={<BooksPage />} />
             <Route path="/book/:id" element={<BookPage />} />
             <Route path="/popular" element={<PopularPage />} />
@@ -61,6 +62,7 @@ function App() {
             <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
             <Route path="*" element={<Notice>찾는 화면이 없습니다.</Notice>} />
           </Routes>
+          <Footer />
           <ToastContainer position="bottom-right" autoClose={2800} hideProgressBar closeOnClick theme="light" />
         </HashRouter>
       </AuthProvider>

@@ -36,12 +36,6 @@ const RowHead = styled.div`
     font-size: 13.5px;
   }
 `;
-const Hidden = styled.p`
-  padding: 28px 0 14px;
-  border-bottom: 3px solid var(--line);
-  color: var(--muted);
-`;
-
 export default function FollowingPage() {
   const queryClient = useQueryClient();
   const { ownedBookIds, add, addingBookId } = useMyShelf();
@@ -76,13 +70,9 @@ export default function FollowingPage() {
         <Row key={shelf.followId} aria-label={`${shelf.ownerName}의 책장`}>
           <RowHead>
             <h2>
-              {shelf.visible ? (
-                <Link to={`/shelf/${shelf.code}`}>{shelf.ownerName}의 책장</Link>
-              ) : (
-                `${shelf.ownerName}의 책장`
-              )}
+              <Link to={`/shelf/${shelf.ownerId}`}>{shelf.ownerName}의 책장</Link>
             </h2>
-            <span>{shelf.visible ? `${shelf.items.length}권` : "비공개"}</span>
+            <span>{shelf.items.length}권</span>
             <TextButton
               type="button"
               $muted
@@ -93,19 +83,15 @@ export default function FollowingPage() {
               팔로우 취소
             </TextButton>
           </RowHead>
-          {shelf.visible ? (
-            <Shelf
-              mode="view"
-              label={`${shelf.ownerName}의 책장`}
-              items={shelf.items.map((item) => ({ ...item, key: item.id }))}
-              emptyText="아직 꽂힌 책이 없는 책장입니다."
-              ownedBookIds={ownedBookIds}
-              onAdd={(item) => add(item.book, shelf.code)}
-              addingBookId={addingBookId}
-            />
-          ) : (
-            <Hidden>주인이 '코드로만 보기'로 바꾼 책장입니다. 책장 코드를 알면 위의 코드 입력 칸으로 열 수 있습니다.</Hidden>
-          )}
+          <Shelf
+            mode="view"
+            label={`${shelf.ownerName}의 책장`}
+            items={shelf.items.map((item) => ({ ...item, key: item.id }))}
+            emptyText="아직 꽂힌 책이 없는 책장입니다."
+            ownedBookIds={ownedBookIds}
+            onAdd={(item) => add(item.book, shelf.ownerId)}
+            addingBookId={addingBookId}
+          />
         </Row>
       ))}
     </Page>

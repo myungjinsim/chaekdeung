@@ -4,7 +4,6 @@ import { getSupabase, throwDatabaseError } from "../src/config/supabase";
 // .env의 Supabase 주소와 키로 모든 표에 연결되는지 확인합니다. (npm run db:check)
 const TABLES = [
   ["profiles", "id"],
-  ["shelf_codes", "user_id"],
   ["books", "id"],
   ["shelf_items", "id"],
   ["reviews", "id"],

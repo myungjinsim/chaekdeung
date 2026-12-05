@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fillOf, formatShelfCode, inkOn, parseShelfCode, spineLayout } from "../src/utils/spine.js";
+import { fillOf, inkOn, spineLayout } from "../src/utils/spine.js";
 
 const book = {
   id: 1,
@@ -50,11 +50,4 @@ test("밝은 색 위에는 검은 글자, 어두운 색 위에는 흰 글자를 
   assert.equal(inkOn("#fdc843"), "#151515");
   assert.equal(inkOn("#103959"), "#ffffff");
   assert.equal(inkOn("잘못된 값"), "#ffffff");
-});
-
-test("책장 코드는 공백·하이픈·소문자를 정리하고, 형식이 다르면 받지 않는다", () => {
-  assert.equal(parseShelfCode(" nwrh-4a2a "), "NWRH4A2A");
-  assert.equal(formatShelfCode("NWRH4A2A"), "NWRH-4A2A");
-  for (const wrong of ["", "ABC", "NWRH4A2A9", "NWRH4A1A", "NWRH4AOA", "../../etc", null])
-    assert.equal(parseShelfCode(wrong), null);
 });

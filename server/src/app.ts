@@ -41,7 +41,7 @@ export default function createApp(): Express {
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
   });
-  // 전체 API에 느슨한 상한을 두고, 예스24 검색·책장 코드 입력에는 라우트마다 더 좁은 제한을 둡니다.
+  // 전체 API에 느슨한 상한을 두고, 예스24 검색·책 꽂기·추천·사진 올리기에는 라우트마다 더 좁은 제한을 둡니다.
   app.use(
     "/api",
     rateLimit({

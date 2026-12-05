@@ -7,14 +7,8 @@ export type ProfileRow = {
   provider: string;
   user_type: "user" | "admin";
   is_active: boolean;
-  shelf_visibility: "public" | "code";
   created_at: string;
   updated_at: string;
-};
-export type ShelfCodeRow = {
-  user_id: string;
-  code: string;
-  created_at: string;
 };
 export type BookRow = {
   id: number;
@@ -110,11 +104,10 @@ export type BookStatsRow = {
   review_count: number;
 };
 type ReviewJson = Pick<ReviewRow, "id" | "body" | "rating" | "like_count" | "created_at" | "updated_at">;
-// chaekdeung_shelf_by_code 함수가 돌려주는 JSON 모양
+// chaekdeung_shelf_view 함수가 돌려주는 JSON 모양
 export type SharedShelfJson = {
   owner_id: string;
   owner_name: string;
-  visibility: "public" | "code";
   follower_count: number;
   viewer_follow_id: number | null;
   items: {
@@ -139,9 +132,8 @@ export type SharedShelfJson = {
 export type FollowedShelfJson = {
   follow_id: number;
   followed_at: string;
+  owner_id: string;
   owner_name: string;
-  visible: boolean;
-  code: string | null;
   items: { id: number; status: ShelfStatus; book: BookRow }[];
 };
 type Table<Row, Insert, Update = Partial<Insert>> = {
@@ -154,7 +146,6 @@ export interface Database {
   public: {
     Tables: {
       profiles: Table<ProfileRow, ProfileRow>;
-      shelf_codes: Table<ShelfCodeRow, ShelfCodeRow>;
       books: Table<BookRow, BookInsert>;
       shelf_items: Table<ShelfItemRow, ShelfItemInsert, Partial<Pick<ShelfItemRow, "status">>>;
       reviews: Table<ReviewRow, ReviewInsert, Partial<Pick<ReviewRow, "body" | "rating">>>;
@@ -181,20 +172,12 @@ export interface Database {
         Args: { p_user_id: string };
         Returns: undefined;
       };
-      set_chaekdeung_shelf_visibility: {
-        Args: { p_user_id: string; p_visibility: string };
-        Returns: string;
-      };
-      chaekdeung_assign_shelf_code: {
-        Args: { p_user_id: string };
-        Returns: string;
-      };
-      chaekdeung_shelf_by_code: {
-        Args: { p_code: string; p_viewer_id: string | null };
+      chaekdeung_shelf_view: {
+        Args: { p_owner_id: string; p_viewer_id: string | null };
         Returns: SharedShelfJson | null;
       };
-      chaekdeung_random_shelf_code: {
-        Args: { p_exclude_user_id: string | null; p_exclude_code: string | null; p_min_books: number };
+      chaekdeung_random_shelf: {
+        Args: { p_exclude_user_id: string | null; p_exclude_owner_id: string | null; p_min_books: number };
         Returns: string | null;
       };
       chaekdeung_followed_shelves: {

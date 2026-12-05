@@ -36,7 +36,7 @@ export default function RegisterPage() {
         회원가입
       </SectionTitle>
       <p style={{ color: "var(--muted)", marginBottom: 28, fontSize: 14 }}>
-        가입하면 내 책장과 책장 코드가 만들어집니다.
+        가입하면 내 책장이 만들어집니다. 책장은 누구나 읽기 전용으로 볼 수 있습니다.
       </p>
       <form onSubmit={handleSubmit(submit)} style={{ display: "grid", gap: 20 }} noValidate>
         <Field>

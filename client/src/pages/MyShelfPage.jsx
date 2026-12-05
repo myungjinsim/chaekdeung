@@ -7,10 +7,9 @@ import { useAuth } from "../contexts/AuthContext";
 import { messageOf, recommendationAPI, shelfAPI } from "../services/api";
 import Shelf from "../components/Shelf";
 import RecommendPile, { ShelfBoard, ShelfSlot } from "../components/RecommendPile";
-import ShelfCodePanel from "../components/ShelfCodePanel";
 import SpinePhotoToggle from "../components/SpinePhotoToggle";
 import BookSearch from "../components/BookSearch";
-import { Button, Display, Eyebrow, ErrorText, Notice, Page, SectionTitle, Tab, Tabs } from "../components/ui";
+import { Button, Display, Eyebrow, ErrorText, Notice, Page, SectionTitle, Tab, Tabs, TextButton } from "../components/ui";
 import { STATUS_LABEL } from "../utils/spine";
 
 const Head = styled.div`
@@ -103,6 +102,16 @@ export default function MyShelfPage() {
     onError: (failure) => toast.error(messageOf(failure)),
   });
 
+  // 내 책장의 주소(/shelf/<내 회원 ID>)를 복사합니다.
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/shelf/${user.id}`);
+      toast.success("내 책장 주소를 복사했습니다.");
+    } catch {
+      toast.error("복사하지 못했습니다. 주소창의 주소를 직접 복사해 주세요.");
+    }
+  };
+
   if (isPending) return <Notice role="status">책장을 가져오는 중...</Notice>;
 
   return (
@@ -113,7 +122,7 @@ export default function MyShelfPage() {
           <Display>{user.name}의 책장</Display>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "8px 28px" }}>
-        <Tabs role="group" aria-label="읽기 상태로 거르기">
+        <Tabs role="group" aria-label="읽기 상태 필터">
           {FILTERS.map(([value, text]) => (
             <Tab key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>
               {text}
@@ -179,10 +188,15 @@ export default function MyShelfPage() {
       </Section>
 
       <Section aria-labelledby="share-title">
-        <SectionTitle id="share-title" style={{ marginBottom: 14 }}>
+        <SectionTitle id="share-title" style={{ marginBottom: 10 }}>
           내 책장 보여 주기
         </SectionTitle>
-        <ShelfCodePanel />
+        <p style={{ fontSize: 14, color: "var(--muted)" }}>
+          내 책장은 누구나 읽기 전용으로 볼 수 있습니다.{" "}
+          <TextButton type="button" onClick={copyAddress}>
+            내 책장 주소 복사
+          </TextButton>
+        </p>
         <p style={{ marginTop: 14, fontSize: 14 }}>
           <Link to="/activity">내가 추천한 책과 책등 사진 제보 보기</Link>
         </p>

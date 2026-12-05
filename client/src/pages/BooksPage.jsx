@@ -6,7 +6,7 @@ import { bookAPI, messageOf } from "../services/api";
 import { Button, Display, ErrorText, Eyebrow, Input, Notice, Page, Tab, Tabs } from "../components/ui";
 import { inkOn } from "../utils/spine";
 
-// 책 둘러보기: 누군가의 책장에 꽂힌 적이 있는 공용 책 목록. 제목·저자로 거르고 정렬할 수 있습니다.
+// 책 둘러보기: 누군가의 책장에 꽂힌 적이 있는 공용 책 목록. 제목·저자로 찾고 정렬할 수 있습니다.
 
 const Tools = styled.form`
   display: flex;
@@ -92,6 +92,9 @@ export default function BooksPage() {
     <Page>
       <Eyebrow>모두의 책</Eyebrow>
       <Display>책 둘러보기</Display>
+      <p style={{ marginTop: 12, color: "var(--muted)", fontSize: 14.5 }}>
+        회원들이 책장에 꽂은 책 안에서 찾습니다. 새 책은 내 책장의 「책 꽂기」에서 검색해 꽂을 수 있어요.
+      </p>
       <Tools
         role="search"
         onSubmit={(event) => {
@@ -101,17 +104,17 @@ export default function BooksPage() {
       >
         <div style={{ flex: "1 1 260px" }}>
           <label className="sr-only" htmlFor="books-filter">
-            제목이나 저자로 거르기
+            제목이나 저자로 찾기
           </label>
           <Input
             id="books-filter"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder="제목이나 저자로 거르기"
+            placeholder="제목이나 저자로 찾기"
             maxLength={60}
           />
         </div>
-        <Button type="submit">거르기</Button>
+        <Button type="submit">찾기</Button>
         <Tabs role="group" aria-label="정렬">
           <Tab type="button" aria-pressed={sort === "recent"} onClick={() => setSort("recent")}>
             최근에 들어온 순
@@ -125,7 +128,7 @@ export default function BooksPage() {
       {isError && <ErrorText role="alert">{messageOf(error)}</ErrorText>}
       {data && (
         <p style={{ fontSize: 13.5, color: "var(--muted)" }}>
-          {q ? `"${q}"(으)로 거른 책 ` : "모두 "}
+          {q ? `"${q}"(으)로 찾은 책 ` : "모두 "}
           {total}권
           {q && (
             <>

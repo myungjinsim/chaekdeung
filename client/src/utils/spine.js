@@ -77,14 +77,3 @@ export function spineLayout(book, shelfHeight) {
 
   return { width, height, tilt, font, fontSize, coverWidth, ink: inkOn(book.color) };
 }
-
-// 책장 코드를 "ABCD-2345" 모양으로 보여 줍니다.
-export function formatShelfCode(code) {
-  const value = String(code ?? "");
-  return value.length === 8 ? `${value.slice(0, 4)}-${value.slice(4)}` : value;
-}
-// 입력한 코드를 정리합니다(공백·하이픈 제거, 대문자). 형식이 다르면 null.
-export function parseShelfCode(input) {
-  const value = String(input ?? "").replace(/[\s-]/g, "").toUpperCase();
-  return /^[2-9A-HJ-NP-Z]{8}$/.test(value) ? value : null;
-}

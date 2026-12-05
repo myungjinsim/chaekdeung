@@ -1,16 +1,25 @@
 # 책등
 
-취향이 맞는 서점의 서가를 구경하다 모르던 책을 만나는 경험을 온라인으로 옮긴 서비스입니다.
-남의 책장을 책등으로 구경하다가 "나도 읽어 봐야겠다" 싶은 책을 뽑아 보고, 내 책장에 꽂습니다.
-내 책장에서는 안 읽은 책이 회색 판에 제목만 적힌 채 꽂혀 있다가, 다 읽으면 실제 책등 사진(없으면 책의 색)이 아래에서부터 차오릅니다.
+서점 서가를 거닐다 책등에 끌려 책을 뽑아 보는 경험을 온라인으로 옮긴 서비스입니다.
+다른 사람의 책장을 책등으로 구경하다가 "나도 읽어 봐야겠다" 싶은 책을 뽑아 보고, 내 책장에 꽂습니다.
+내 책장에서는 안 읽은 책이 회색 판에 제목만 적힌 채 꽂혀 있다가, 다 읽으면 실제 책등 사진이 아래에서부터 차오릅니다.
 
 아주대학교 "실전웹사이트개발" 기말 프로젝트입니다.
 
-![내 책장](docs/screenshots/shelf-desktop.png)
+| | 주소 |
+| --- | --- |
+| 서비스 (Vercel) | 배포 후 적을 자리 |
+| API 서버 (Render) | 배포 후 적을 자리 |
+
+![내 책장: 안 읽은 책은 회색 판, 다 읽은 책은 실제 책등](docs/screenshots/shelf-desktop.png)
+
+![남의 책장에서 책을 뽑아 본 모습](docs/screenshots/visit-open-desktop.png)
+
+<img src="docs/screenshots/shelf-mobile.png" alt="휴대폰 폭의 내 책장" width="300" />
 
 ## 할 수 있는 일
 
-- **책장 구경**: 첫 화면에 공개 책장 가운데 하나가 무작위로 뜹니다. 책등에 마우스를 올리면 책이 살짝 올라오고, 잠깐 머물면 그 자리에서 표지와 정보가 펼쳐집니다. 책장 코드(8자)로 특정 사람의 책장을 열 수도 있습니다(`/shelf/<코드>`).
+- **책장 구경**: 첫 화면에 다른 회원의 책장 하나가 무작위로 뜹니다. 책등에 마우스를 올리면 책이 살짝 올라오고, 잠깐 머물면 그 자리에서 표지와 정보가 펼쳐집니다. 모든 책장은 공개이고 주소는 `/shelf/<회원 ID>`입니다.
 - **내 책장에 꽂기**: 남의 책장에서 본 책을 '읽을 책'으로 꽂습니다. 어느 책장에서 발견했는지 남습니다. 직접 꽂을 때는 예스24에서 책을 찾아 꽂습니다.
 - **독서 기록**: 읽을 책 / 읽는 중 / 다 읽음. 다 읽으면 색이 차오릅니다. 책 상세에서 감상평을 쓰고, 다른 사람의 감상평에 좋아요를 누릅니다.
 - **인기 TOP**: 가장 많이 꽂힌 책, 좋아요 많은 감상평.
@@ -34,10 +43,12 @@
 ```
 client/     화면 (Vercel에 배포)
 server/     API 서버 (Render에 배포)
-supabase/   schema.sql(표·함수·RLS) · seed.sql(책 목록) · rls-verify.sql(권한 검증)
+supabase/   schema.sql(표 8개·함수·RLS) · seed.sql(책 목록) · rls-verify.sql(권한 검증)
 local/      Docker 없이 로컬에서 Supabase 자리를 대신하는 개발용 묶음
-docs/       설계.md · 보안.md · 스크린샷 · 디자인 참고
+docs/       구조요약.md · 설계.md · 보안.md · 작업보고.md · 스크린샷
 ```
+
+구조를 빨리 보려면 [docs/구조요약.md](docs/구조요약.md), 설계 이유는 [docs/설계.md](docs/설계.md), 위험과 막은 방법은 [docs/보안.md](docs/보안.md)에 있습니다.
 
 ## 로컬에서 실행하기
 
@@ -68,19 +79,19 @@ cd server && npm run demo:seed     # 로그인 정보는 server/.env.demo-accoun
 ## 테스트
 
 ```bash
-cd server && npm test            # jest 214건 + PGlite SQL 38건
-cd server && npm run verify:flow # 띄워 둔 서버에 실제 요청 60건 (예스24 검색 포함)
-cd client && npm test            # 화면 계산 15건
+cd server && npm test            # jest 207건 + PGlite SQL 35건
+cd server && npm run verify:flow # 띄워 둔 서버에 실제 요청 59건 (예스24 검색 포함)
+cd client && npm test            # 화면 계산 14건
 cd client && npm run lint
 ```
 
 | 무엇을 | 어디서 |
 | --- | --- |
-| 표의 제약, RLS 정책(비회원·회원·관리자), 두 승인 트랜잭션(전체 반영·실패 시 전체 취소), 책장 코드 | `server/tests/schema.postgres.ts` |
+| 표의 제약, RLS 정책(비회원·회원·관리자), 두 승인 트랜잭션(전체 반영·실패 시 전체 취소) | `server/tests/schema.postgres.ts` |
 | 서비스의 입력 검증과 권한 처리(403/404/409) | `server/tests/services.test.ts` |
 | 주소별 권한(401/403), 요청 횟수 제한, 업로드 크기 제한 | `server/tests/api.test.ts` |
 | 예스24 검색·상세 읽기(실제 페이지 조각), 책등 사진 판별, 고정 주소 | `server/tests/yes24.test.ts` |
-| Supabase SQL Editor에서 직접 돌려 보는 권한 검증(21항목) | `supabase/rls-verify.sql` |
+| Supabase SQL Editor에서 직접 돌려 보는 권한 검증(20항목) | `supabase/rls-verify.sql` |
 
 ## 수업 필수 항목이 구현된 곳
 
@@ -94,14 +105,12 @@ cd client && npm run lint
 | 6주차 | Express 계층 구조 | `server/src/{routes,controllers,services,models}` |
 | | 테스트 | `server/tests/*` (jest + supertest + PGlite) |
 | | 배포 | `render.yaml`, `client/vercel.json`, 아래 "배포" |
-| 7주차 | Supabase 표와 시드 | `supabase/schema.sql`(표 9개), `supabase/seed.sql`(책 38권), `server/scripts/seed-demo.ts`(예시 회원) |
+| 7주차 | Supabase 표와 시드 | `supabase/schema.sql`(표 8개), `supabase/seed.sql`(책 38권), `server/scripts/seed-demo.ts`(예시 회원) |
 | 8주차 | 로그인 세 가지 | 이메일·Google·네이버(OIDC): `client/src/services/authApi.js`, `SocialLoginButtons.jsx`, `AuthCallbackHandler.jsx`, `server/src/middleware/auth.middleware.ts`, `server/scripts/setup-naver-oidc.ts` |
 | | 권한 세 단계 | `docs/설계.md`의 권한 표 · `auth.middleware.ts`(`isAuthenticated`, `requireAdmin`) · `client/src/components/{ProtectedRoute,AdminRoute}.jsx` |
-| | RLS | `supabase/schema.sql` 4절(모든 표) · 회원 요청을 요청자 토큰으로 보내는 `getUserSupabase` |
+| | RLS | `supabase/schema.sql` 4절(모든 표, 정책 25개) · 회원 요청을 요청자 토큰으로 보내는 `getUserSupabase` |
 | | 제출 → 관리자 승인 트랜잭션 | 책등 사진 제보: `approve_spine_submission`(schema.sql 3절) · `server/src/services/spineSubmissions.service.ts` · 관리 화면 `AdminPage.jsx`의 '책등 제보' 탭 |
 | | (회원 간 승인) | 책 추천 → 주인이 꽂기: `decide_recommendation` · `recommendations.service.ts` · `client/src/components/RecommendPile.jsx` |
-
-설계 이유는 [docs/설계.md](docs/설계.md), 위험과 막은 방법은 [docs/보안.md](docs/보안.md)에 있습니다.
 
 ## 배포
 
@@ -131,7 +140,7 @@ cd client && npm run lint
 | `SUPABASE_URL` | Supabase 프로젝트 주소 |
 | `SUPABASE_SECRET_KEY` | Secret key (서버 전용) |
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable key |
-| `CLIENT_URL` | Vercel 주소 (예: `https://chaekdeung.vercel.app`) |
+| `CLIENT_URL` | Vercel 주소 |
 | `STORAGE_DRIVER` | `supabase` |
 | `NODE_ENV` | `production` |
 
@@ -158,15 +167,18 @@ cd client && npm run lint
 
 ## 책 정보 출처
 
-책 정보와 표지·책등 이미지는 예스24(yes24.com)의 것이며, 서버가 검색어와 상품번호로만 요청합니다. 과제 시연 범위를 넘어 공개 서비스로 운영하려면 예스24의 이용 조건을 확인해야 합니다.
+책 정보와 표지·책등 이미지의 출처는 예스24(yes24.com)이며, 서버가 검색어와 상품번호로만 요청합니다. 과제 시연 범위를 넘어 공개 서비스로 운영하려면 예스24의 이용 조건을 확인해야 합니다.
 `supabase/seed.sql`은 `cd server && npm run seed:build`로 다시 만들 수 있습니다.
 
 ## 폰트
 
-| 쓰는 곳 | 폰트 | 저작권 |
+- 이 페이지에는 리디주식회사에서 제공한 리디바탕 글꼴이 사용되어 있습니다.
+- 책등 글자에는 (주)부크크에서 제공한 부크크 고딕 글꼴이 사용되어 있습니다.
+
+| 쓰는 곳 | 폰트 | 저작권 · 라이선스 |
 | --- | --- | --- |
-| 제목(로고, 화면 제목, 책 제목) | RIDI바탕 (`client/public/fonts/RIDIBatang.otf`) | RIDIBatang © RIDI & Sandoll |
-| 책등 위 글자 | 부크크고딕 Bold (`client/public/fonts/BookkGothic_Bold.ttf`) | Bookk Gothic © Bookk |
+| 제목(로고, 화면 제목, 책 제목) | 리디바탕 (`client/public/fonts/RIDIBatang.otf`) | Copyright © 2019 RIDI & Sandoll. SIL Open Font License 1.1 (`client/public/fonts/RIDIBatang-LICENSE.txt`) |
+| 책등 위 글자 | 부크크 고딕 Bold (`client/public/fonts/BookkGothic_Bold.ttf`) | © (주)부크크. 무료 사용, 수정 불가, 유료 판매 금지 (`client/public/fonts/BookkGothic-LICENSE.txt`) |
 | 버튼·본문 | Noto Sans KR (`@fontsource/noto-sans-kr` 패키지) | SIL Open Font License 1.1 |
 
 폰트 파일은 받은 그대로(수정·서브셋·형식 변환 없이) 싣고, 외부 폰트 CDN은 쓰지 않습니다.

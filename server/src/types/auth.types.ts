@@ -9,7 +9,6 @@ export function profileResponse(row: ProfileRow) {
     provider: row.provider,
     userType: row.user_type,
     isActive: row.is_active,
-    shelfVisibility: row.shelf_visibility,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

@@ -11,9 +11,8 @@ import { goodsNoField } from "./yes24.service";
 const STATUSES: ShelfStatus[] = ["to_read", "reading", "done"];
 const NOT_FOUND = "책장에서 이 책을 찾을 수 없습니다.";
 const FORBIDDEN = "본인 책장의 책만 바꿀 수 있습니다.";
-// 틀린 코드, 없는 코드, 형식이 다른 코드 모두 같은 응답을 줍니다(어떤 코드가 "거의 맞는지" 알려 주지 않음).
-export const SHELF_CODE_MISS = "이 코드로 열 수 있는 책장이 없습니다. 코드를 다시 확인해 주세요.";
-const SHELF_CODE_PATTERN = /^[2-9A-HJ-NP-Z]{8}$/;
+export const SHELF_NOT_FOUND = "책장을 찾을 수 없습니다.";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // 첫 화면에 무작위로 띄울 책장은 책이 이만큼은 꽂혀 있어야 합니다.
 const RANDOM_MIN_BOOKS = 3;
 
@@ -89,7 +88,7 @@ export async function listMyShelf(user: AppUser, accessToken: string, status?: u
 }
 
 // 책장에 꽂기. { goodsNo }(예스24 상품번호) 또는 { bookId }(이미 공용 목록에 있는 책)를 받습니다.
-// 남의 책장을 구경하다 꽂을 때는 { bookId, fromCode }로 그 책장의 코드를 함께 보내 "어디서 발견했는지"를 남깁니다.
+// 남의 책장을 구경하다 꽂을 때는 { bookId, fromOwnerId }로 그 책장 주인을 함께 보내 "어디서 발견했는지"를 남깁니다.
 export async function addToShelf(value: unknown, user: AppUser, accessToken: string) {
   const input = objectBody(value);
   const status = statusField(input.status, "to_read");
@@ -104,7 +103,7 @@ export async function addToShelf(value: unknown, user: AppUser, accessToken: str
   } else {
     throw new HttpError(400, "goodsNo 또는 bookId를 입력하세요.");
   }
-  const found = input.fromCode === undefined ? null : await foundFrom(input.fromCode, bookId, user);
+  const found = input.fromOwnerId === undefined ? null : await foundFrom(input.fromOwnerId, bookId, user);
   // 꽂는 사람은 요청 본문이 아니라 검증한 계정입니다. 다른 회원 이름으로 꽂으면 RLS가 거절합니다.
   const { data, error } = await getUserSupabase(accessToken)
     .from("shelf_items")
@@ -123,10 +122,10 @@ export async function addToShelf(value: unknown, user: AppUser, accessToken: str
   return (await withBooks([data!], user.id, accessToken))[0];
 }
 
-// "어디서 발견했는지"는 화면이 보낸 이름을 믿지 않고, 코드로 책장 주인을 찾아 서버가 정합니다.
+// "어디서 발견했는지"의 닉네임은 화면이 보낸 값을 쓰지 않고, 책장 주인을 서버가 직접 찾아 정합니다.
 // 그 책장에 실제로 꽂혀 있는 책일 때만 기록합니다(내 책장이거나 없는 책이면 기록하지 않음).
-async function foundFrom(rawCode: unknown, bookId: number, user: AppUser) {
-  const ownerId = await resolveShelfOwner(rawCode);
+async function foundFrom(rawOwnerId: unknown, bookId: number, user: AppUser) {
+  const ownerId = await resolveShelfOwner(rawOwnerId);
   if (ownerId === user.id) return null;
   const { data, error } = await getSupabase()
     .from("shelf_items")
@@ -175,85 +174,35 @@ export async function removeShelfItem(id: string, accessToken: string) {
   if (!data) throw new HttpError(403, FORBIDDEN);
 }
 
-async function followerCount(ownerId: string) {
-  const { count, error } = await getSupabase()
-    .from("shelf_follows")
-    .select("id", { count: "exact", head: true })
-    .eq("owner_id", ownerId);
-  if (error) throwDatabaseError(error);
-  return count ?? 0;
-}
-
-// 내 책장의 주소(코드)·공개 설정·팔로워 수. 코드는 본인 토큰으로 읽습니다(RLS: 본인 코드만).
-export async function getMyShelfCode(user: AppUser, accessToken: string) {
-  const { data, error } = await getUserSupabase(accessToken)
-    .from("shelf_codes")
-    .select("code")
-    .eq("user_id", user.id)
+// 책장 주인이 실제로 있는(정지되지 않은) 회원인지 확인합니다.
+// 팔로우·추천·발견 기록처럼 "그 책장에 무언가를 하는" 요청에서 씁니다.
+export async function resolveShelfOwner(rawOwnerId: unknown): Promise<string> {
+  if (typeof rawOwnerId !== "string" || !UUID.test(rawOwnerId)) throw new HttpError(404, SHELF_NOT_FOUND);
+  const { data, error } = await getSupabase()
+    .from("profiles")
+    .select("id")
+    .eq("id", rawOwnerId)
+    .eq("is_active", true)
     .maybeSingle();
   if (error) throwDatabaseError(error);
-  const code = data?.code ?? (await assignCode(user.id));
-  return { code, visibility: user.shelfVisibility, followerCount: await followerCount(user.id) };
+  if (!data) throw new HttpError(404, SHELF_NOT_FOUND);
+  return data.id;
 }
 
-async function assignCode(userId: string) {
-  const { data, error } = await getSupabase().rpc("chaekdeung_assign_shelf_code", { p_user_id: userId });
-  if (error) throwDatabaseError(error);
-  return data as string;
-}
-
-// 코드 새로 만들기. 같은 행을 덮어쓰므로 이전 코드는 그 즉시 쓸 수 없습니다.
-export async function rotateShelfCode(user: AppUser) {
-  return { code: await assignCode(user.id), visibility: user.shelfVisibility };
-}
-
-// 책장 공개 설정 바꾸기. '코드로만 보기'로 바꾸면 DB 함수가 코드도 새로 만듭니다.
-export async function setShelfVisibility(value: unknown, user: AppUser) {
-  const { visibility } = objectBody(value);
-  if (visibility !== "public" && visibility !== "code")
-    throw new HttpError(400, "공개 설정은 public 또는 code여야 합니다.");
-  const { data, error } = await getSupabase().rpc("set_chaekdeung_shelf_visibility", {
-    p_user_id: user.id,
-    p_visibility: visibility,
-  });
-  if (error) throwDatabaseError(error);
-  return { code: data as string, visibility };
-}
-
-export function normalizeShelfCode(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const code = value.replace(/[\s-]/g, "").toUpperCase();
-  return SHELF_CODE_PATTERN.test(code) ? code : null;
-}
-
-// 코드 → 책장 주인. 팔로우·추천처럼 "그 책장에 무언가를 하는" 요청에서 씁니다.
-export async function resolveShelfOwner(rawCode: unknown): Promise<string> {
-  const code = normalizeShelfCode(rawCode);
-  if (!code) throw new HttpError(404, SHELF_CODE_MISS);
-  const { data, error } = await getSupabase().from("shelf_codes").select("user_id").eq("code", code).maybeSingle();
-  if (error) throwDatabaseError(error);
-  if (!data) throw new HttpError(404, SHELF_CODE_MISS);
-  const owner = await getSupabase().from("profiles").select("id").eq("id", data.user_id).eq("is_active", true).maybeSingle();
-  if (owner.error) throwDatabaseError(owner.error);
-  if (!owner.data) throw new HttpError(404, SHELF_CODE_MISS);
-  return data.user_id;
-}
-
-// 코드로 책장 읽기(비회원 포함, 읽기 전용). 공개 책장도 '코드로만 보기' 책장도 코드가 주소입니다.
-// DB 함수가 그 책장 한 개만 돌려주며, 주인의 ID·이메일은 응답에 싣지 않습니다.
-export async function getSharedShelf(rawCode: unknown, viewer?: AppUser) {
-  const code = normalizeShelfCode(rawCode);
-  if (!code) throw new HttpError(404, SHELF_CODE_MISS);
-  const { data, error } = await getSupabase().rpc("chaekdeung_shelf_by_code", {
-    p_code: code,
+// 남의 책장 보기(비회원 포함, 읽기 전용). 주소는 책장 주인의 회원 ID입니다(/shelf/<회원 ID>).
+// DB 함수가 책·감상평·팔로워 수와, 책장 옆에 놓인 추천(메모는 주인과 쓴 사람에게만)을 한 번에 돌려줍니다.
+// 응답에 이메일은 싣지 않습니다.
+export async function getSharedShelf(rawOwnerId: unknown, viewer?: AppUser) {
+  if (typeof rawOwnerId !== "string" || !UUID.test(rawOwnerId)) throw new HttpError(404, SHELF_NOT_FOUND);
+  const { data, error } = await getSupabase().rpc("chaekdeung_shelf_view", {
+    p_owner_id: rawOwnerId,
     p_viewer_id: viewer?.id ?? null,
   });
   if (error) throwDatabaseError(error);
-  if (!data) throw new HttpError(404, SHELF_CODE_MISS);
+  if (!data) throw new HttpError(404, SHELF_NOT_FOUND);
   return {
-    code,
+    ownerId: data.owner_id,
     ownerName: data.owner_name,
-    visibility: data.visibility,
     followerCount: Number(data.follower_count),
     viewer: {
       isOwner: viewer?.id === data.owner_id,
@@ -280,19 +229,19 @@ export async function getSharedShelf(rawCode: unknown, viewer?: AppUser) {
   };
 }
 
-// 첫 화면: 공개 책장 가운데 무작위 하나. 본인 책장과 방금 본 책장(exclude)은 뽑지 않습니다.
+// 첫 화면: 책장 가운데 무작위 하나. 본인 책장과 방금 본 책장(exclude)은 뽑지 않습니다.
 // 조건에 맞는 책장이 방금 본 것 하나뿐이면 그것을 다시 보여 주고, 하나도 없으면 null입니다.
 export async function getRandomShelf(rawExclude: unknown, viewer?: AppUser) {
-  const pick = async (excludeCode: string | null) => {
-    const { data, error } = await getSupabase().rpc("chaekdeung_random_shelf_code", {
+  const pick = async (excludeOwnerId: string | null) => {
+    const { data, error } = await getSupabase().rpc("chaekdeung_random_shelf", {
       p_exclude_user_id: viewer?.id ?? null,
-      p_exclude_code: excludeCode,
+      p_exclude_owner_id: excludeOwnerId,
       p_min_books: RANDOM_MIN_BOOKS,
     });
     if (error) throwDatabaseError(error);
     return data;
   };
-  const exclude = normalizeShelfCode(rawExclude);
-  const code = (await pick(exclude)) ?? (exclude ? await pick(null) : null);
-  return code ? getSharedShelf(code, viewer) : null;
+  const exclude = typeof rawExclude === "string" && UUID.test(rawExclude) ? rawExclude : null;
+  const ownerId = (await pick(exclude)) ?? (exclude ? await pick(null) : null);
+  return ownerId ? getSharedShelf(ownerId, viewer) : null;
 }

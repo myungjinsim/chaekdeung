@@ -1,9 +1,8 @@
-import React, { useState } from "react";
+import React from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import styled from "@emotion/styled";
 import { toast } from "react-toastify";
 import { useAuth } from "../contexts/AuthContext";
-import { parseShelfCode } from "../utils/spine";
 
 const Bar = styled.header`
   display: flex;
@@ -46,39 +45,6 @@ const Side = styled.div`
   gap: 6px 16px;
   font-size: 14px;
 `;
-const CodeForm = styled.form`
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  input {
-    width: 9.5em;
-    padding: 2px 0;
-    border: 0;
-    border-bottom: 1.5px solid var(--ink);
-    border-radius: 0;
-    background: transparent;
-    font-size: 14px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-  input::placeholder {
-    letter-spacing: 0;
-    text-transform: none;
-    color: #a09d96;
-  }
-  input:focus {
-    outline: none;
-    border-bottom-width: 2.5px;
-  }
-  button {
-    padding: 0;
-    border: 0;
-    background: none;
-    font-weight: 700;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-`;
 const Quiet = styled.button`
   padding: 0;
   border: 0;
@@ -90,18 +56,6 @@ const Quiet = styled.button`
 export default function Header() {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const navigate = useNavigate();
-  const [code, setCode] = useState("");
-
-  const openShelf = (event) => {
-    event.preventDefault();
-    const parsed = parseShelfCode(code);
-    if (!parsed) {
-      toast.error("책장 코드는 8자입니다. 다시 확인해 주세요.");
-      return;
-    }
-    setCode("");
-    navigate(`/shelf/${parsed}`);
-  };
   const signOut = async () => {
     try {
       await logout();
@@ -124,21 +78,6 @@ export default function Header() {
         {isAuthenticated && isAdmin() && <NavLink to="/admin">관리자</NavLink>}
       </Nav>
       <Side>
-        <CodeForm onSubmit={openShelf} aria-label="책장 코드로 책장 열기">
-          <label className="sr-only" htmlFor="shelf-code">
-            책장 코드
-          </label>
-          <input
-            id="shelf-code"
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            placeholder="책장 코드 입력"
-            autoComplete="off"
-            spellCheck="false"
-            maxLength={12}
-          />
-          <button type="submit">열기</button>
-        </CodeForm>
         {isAuthenticated ? (
           <>
             <Link to="/account">{user.name}</Link>

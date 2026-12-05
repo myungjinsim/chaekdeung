@@ -6,7 +6,7 @@ import { getSupabase } from "../src/config/supabase";
 
 // 실행 중인 API 서버에 실제 HTTP 요청을 보내 서비스의 전체 흐름과 권한을 확인합니다.
 //   예스24 검색(실제 응답) → 꽂기(읽을 책) → 다 읽음 → 감상평 → 좋아요 → 인기 TOP
-//   → 책장 코드·공개 설정·팔로우 → 남의 책장에서 꽂기 → 추천 → 주인이 꽂기
+//   → 남의 책장 보기·팔로우 → 남의 책장에서 꽂기 → 추천 → 주인이 꽂기
 //   → 책등 사진 제보 → 관리자 승인
 // 이 실행에서 만든 임시 계정 세 개(회원A·회원B·관리자)와 그 데이터는 끝나면 지웁니다.
 //   npm run verify:flow            (API 주소 기본값 http://localhost:3000, API_URL로 바꿀 수 있음)
@@ -142,40 +142,33 @@ async function main() {
     const detail = await api("GET", `/api/books/${bookId}`);
     check("책 상세에 꽂은 사람 수와 감상평 수가 나온다", detail.body.data.shelfCount >= 1 && detail.body.data.reviewCount >= 1, `${detail.body.data.shelfCount}명이 꽂음, 감상평 ${detail.body.data.reviewCount}편`);
 
-    // ── 책장 코드, 공개 설정, 팔로우, 남의 책장에서 꽂기 ─────────────────────
-    console.log("\n[5] 책장 코드 · 공개 설정 · 팔로우 · 남의 책장에서 꽂기");
-    const code = (await api("GET", "/api/shelf/code", tokens.a)).body.data.code as string;
-    check("가입할 때 책장 코드가 만들어져 있다", /^[2-9A-HJ-NP-Z]{8}$/.test(code));
-    const guestView = await api("GET", `/api/shelves/${code}`);
-    check("비회원이 코드로 책장을 읽는다(주인의 ID·이메일 없음)", guestView.status === 200 && guestView.body.data.ownerName === "검증 회원A" && !JSON.stringify(guestView.body).includes(ids.a) && !JSON.stringify(guestView.body).includes("@example.com"));
-    const wrong = await api("GET", "/api/shelves/ZZZZZZZZ");
-    const malformed = await api("GET", "/api/shelves/abc");
-    check("틀린 코드와 형식이 다른 코드는 같은 응답(404)이다", wrong.status === 404 && malformed.status === 404 && JSON.stringify(wrong.body) === JSON.stringify(malformed.body));
-    const follow = await api("POST", "/api/follows", tokens.b, { code });
+    // ── 남의 책장 보기, 팔로우, 남의 책장에서 꽂기 ───────────────────────────
+    console.log("\n[5] 남의 책장 보기 · 팔로우 · 남의 책장에서 꽂기");
+    const guestView = await api("GET", `/api/shelves/${ids.a}`);
+    check("비회원이 다른 회원의 책장을 읽는다(닉네임과 책만, 이메일 없음)", guestView.status === 200 && guestView.body.data.ownerName === "검증 회원A" && guestView.body.data.items.length === 1 && !JSON.stringify(guestView.body).includes("@example.com"));
+    check("없는 회원의 주소와 모양이 다른 주소는 404", (await api("GET", "/api/shelves/99999999-9999-4999-8999-999999999999")).status === 404 && (await api("GET", "/api/shelves/abc")).status === 404);
+    const random = await api("GET", "/api/shelves/random", tokens.a);
+    check("첫 화면의 무작위 책장은 내 책장이 아니다", random.status === 200 && (random.body.data === null || random.body.data.ownerId !== ids.a), random.body.data ? `'${random.body.data.ownerName}'의 책장 ${random.body.data.items.length}권` : "조건에 맞는 책장 없음");
+    const follow = await api("POST", "/api/follows", tokens.b, { ownerId: ids.a });
     check("다른 회원의 책장을 팔로우한다", follow.status === 201 && Number.isInteger(follow.body.data.followId));
-    check("자기 책장은 팔로우할 수 없다(400)", (await api("POST", "/api/follows", tokens.a, { code })).status === 400);
+    check("자기 책장은 팔로우할 수 없다(400)", (await api("POST", "/api/follows", tokens.a, { ownerId: ids.a })).status === 400);
     const followed = await api("GET", "/api/follows", tokens.b);
-    check("팔로우한 책장 모아 보기에 그 책장이 책과 함께 나온다", followed.body.data[0]?.ownerName === "검증 회원A" && followed.body.data[0]?.visible === true && followed.body.data[0]?.items.length === 1);
-    const fromShelf = await api("POST", "/api/shelf", tokens.b, { bookId, fromCode: code });
+    check("팔로우한 책장 모아 보기에 그 책장이 책과 함께 나온다", followed.body.data[0]?.ownerId === ids.a && followed.body.data[0]?.ownerName === "검증 회원A" && followed.body.data[0]?.items.length === 1);
+    check("팔로우하면 그 책장의 팔로워 수가 1이 되고, 내가 팔로우 중임이 표시된다", (await api("GET", `/api/shelves/${ids.a}`, tokens.b)).body.data.followerCount === 1 && (await api("GET", `/api/shelves/${ids.a}`, tokens.b)).body.data.viewer.followId === follow.body.data.followId);
+    const fromShelf = await api("POST", "/api/shelf", tokens.b, { bookId, fromOwnerId: ids.a });
     check("남의 책장에서 본 책을 내 책장에 꽂으면 발견한 곳이 남는다", fromShelf.status === 201 && fromShelf.body.data.foundFrom?.name === "검증 회원A");
-    const rotated = (await api("PUT", "/api/shelf/visibility", tokens.a, { visibility: "code" })).body.data;
-    check("'코드로만 보기'로 바꾸면 코드가 새로 만들어지고 이전 코드로는 못 연다", rotated.code !== code && (await api("GET", `/api/shelves/${code}`)).status === 404 && (await api("GET", `/api/shelves/${rotated.code}`)).status === 200);
-    const hidden = await api("GET", "/api/follows", tokens.b);
-    check("그러면 팔로워의 모아 보기에는 책 없이 비공개로만 남는다", hidden.body.data[0]?.visible === false && hidden.body.data[0]?.items.length === 0 && hidden.body.data[0]?.code === null);
-    await api("PUT", "/api/shelf/visibility", tokens.a, { visibility: "public" });
-    const currentCode = (await api("GET", "/api/shelf/code", tokens.a)).body.data.code as string;
 
     // ── 추천 → 책장 주인이 꽂기 (회원 간 승인) ───────────────────────────────
     console.log("\n[6] 책 추천 → 책장 주인이 꽂기 (회원 간 승인 트랜잭션)");
     const catalog = (await api("GET", "/api/books?limit=60")).body.data.items as { id: number; goodsNo: number; title: string; hasSpine: boolean }[];
     const other = catalog.find((book) => book.id !== bookId && book.hasSpine)!;
     const memoMark = `메모-${run}`;
-    check("자기 책장에는 추천을 놓을 수 없다(400)", (await api("POST", "/api/recommendations", tokens.a, { code: currentCode, goodsNo: other.goodsNo, memo: "내 책장" })).status === 400);
-    check("이미 그 책장에 꽂힌 책은 추천할 수 없다(409)", (await api("POST", "/api/recommendations", tokens.b, { code: currentCode, goodsNo: found.goodsNo, memo: "이미 있음" })).status === 409);
-    const recommendation = await api("POST", "/api/recommendations", tokens.b, { code: currentCode, goodsNo: other.goodsNo, memo: `${memoMark} 이 책을 좋아하실 것 같아요.` });
+    check("자기 책장에는 추천을 놓을 수 없다(400)", (await api("POST", "/api/recommendations", tokens.a, { ownerId: ids.a, goodsNo: other.goodsNo, memo: "내 책장" })).status === 400);
+    check("이미 그 책장에 꽂힌 책은 추천할 수 없다(409)", (await api("POST", "/api/recommendations", tokens.b, { ownerId: ids.a, goodsNo: found.goodsNo, memo: "이미 있음" })).status === 409);
+    const recommendation = await api("POST", "/api/recommendations", tokens.b, { ownerId: ids.a, goodsNo: other.goodsNo, memo: `${memoMark} 이 책을 좋아하실 것 같아요.` });
     check("남의 책장에 책과 메모를 놓고 간다", recommendation.status === 201 && recommendation.body.data.status === "pending", `'${other.title}'`);
-    check("같은 책을 대기 중에 다시 추천할 수 없다(409)", (await api("POST", "/api/recommendations", tokens.b, { code: currentCode, goodsNo: other.goodsNo, memo: "또" })).status === 409);
-    const visitorView = await api("GET", `/api/shelves/${currentCode}`);
+    check("같은 책을 대기 중에 다시 추천할 수 없다(409)", (await api("POST", "/api/recommendations", tokens.b, { ownerId: ids.a, goodsNo: other.goodsNo, memo: "또" })).status === 409);
+    const visitorView = await api("GET", `/api/shelves/${ids.a}`);
     const lying = visitorView.body.data.recommendations[0];
     check("방문자에게는 눕힌 책과 놓고 간 사람만 보이고 메모는 보이지 않는다", lying?.recommenderName === "검증 회원B" && lying.memo === null && !JSON.stringify(visitorView.body).includes(memoMark));
     check("메모는 책장 주인이 읽는다", (await api("GET", "/api/recommendations/received", tokens.a)).body.data[0]?.memo.includes(memoMark));
@@ -225,11 +218,16 @@ async function main() {
     check("관리자가 계정을 정지하면 그 회원의 요청이 막힌다(403)", suspended.status === 200 && (await api("GET", "/api/shelf", tokens.b)).status === 403);
 
     // ── 요청 횟수 제한 ───────────────────────────────────────────────────────
-    console.log("\n[9] 책장 코드 입력 횟수 제한");
-    let limited = 0;
-    let attempts = 0;
-    for (; attempts < 40 && !limited; attempts++) limited = (await api("GET", "/api/shelves/ZZZZZZZZ")).status === 429 ? 1 : 0;
-    check("틀린 코드를 계속 넣으면 429로 막힌다", limited === 1, `이 검증에서 ${attempts}번째 요청부터 차단(10분에 30번까지)`);
+    // 같은 검색어는 서버가 10분간 기억하므로, 이 반복은 예스24에 다시 요청하지 않습니다.
+    console.log("\n[9] 예스24 검색 횟수 제한");
+    let allowed = 1; // [3]에서 이미 한 번 검색했습니다.
+    let blockedAt = 0;
+    for (let attempt = 2; attempt <= 25 && !blockedAt; attempt++) {
+      const status = (await api("GET", `/api/books/search?q=${encodeURIComponent(SEARCH_QUERY)}`, tokens.a)).status;
+      if (status === 200) allowed += 1;
+      else if (status === 429) blockedAt = attempt;
+    }
+    check("한 회원이 1분에 20번 넘게 검색하면 429로 막힌다", allowed === 20 && blockedAt === 21, `${allowed}번 허용, ${blockedAt}번째에 차단`);
   } finally {
     // 이 실행에서 만든 계정을 지웁니다(책장·감상평·좋아요·팔로우·추천·제보는 함께 지워짐).
     for (const id of Object.values(ids)) await service.auth.admin.deleteUser(id).catch(() => undefined);
