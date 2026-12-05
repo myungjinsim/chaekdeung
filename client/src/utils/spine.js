@@ -1,5 +1,8 @@
-// 책등의 모양을 정하는 계산입니다.
-// 같은 책은 언제 그려도 같은 두께·높이·기울기·글꼴이 나오도록, 무작위 대신 책 번호에서 값을 뽑습니다.
+import theme from "../styles/theme.js";
+
+// 책등의 치수를 정하는 계산입니다. 색과 글꼴 같은 디자인 값은 styles/theme.js에 있습니다.
+// 같은 책은 언제 그려도 같은 크기가 나오도록, 모자란 값은 무작위 대신 책 번호에서 뽑습니다.
+const S = theme.shelf;
 
 export function hash(value) {
   let result = 2166136261;
@@ -11,69 +14,63 @@ export function hash(value) {
 }
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-// 안 읽은 책(읽을 책·읽는 중)의 책등: 밝은 회색 판에 가는 테두리, 제목만 얹습니다.
-// 실제 책등 사진이 있어도 안 읽은 동안에는 쓰지 않습니다.
-export const PLATE = { background: "#e3e2dc", border: "#bcbab3", ink: "#4a4843" };
-
-// 책등 글자는 모두 부크크고딕 Bold입니다. 책마다 자간과 크기만 조금씩 달리해 단조롭지 않게 합니다.
-const SPINE_FAMILY = "var(--spine)";
-export const FONTS = [
-  { family: SPINE_FAMILY, weight: 700, spacing: "-0.01em", scale: 1.08 },
-  { family: SPINE_FAMILY, weight: 700, spacing: "0.04em", scale: 1 },
-  { family: SPINE_FAMILY, weight: 700, spacing: "0.16em", scale: 0.9 },
-  { family: SPINE_FAMILY, weight: 700, spacing: "0.01em", scale: 1.16 },
-];
-
 // 색 위에 얹을 글자색(밝은 색에는 검정, 어두운 색에는 흰색)
 export function inkOn(color) {
   const value = /^#[0-9a-f]{6}$/i.test(color ?? "") ? color : "#888888";
   const [r, g, b] = [1, 3, 5].map((index) => parseInt(value.slice(index, index + 2), 16) / 255);
   const linear = (channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
   const luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-  return luminance > 0.42 ? "#151515" : "#ffffff";
+  return luminance > 0.42 ? "#111111" : "#ffffff";
 }
 
-// 읽기 상태 → 색(또는 책등 사진)이 차오른 높이(%). 다 읽은 책만 채워집니다.
+// 읽기 상태 → 책등 사진(또는 대표색)이 차오른 높이(%). 다 읽은 책만 채워집니다.
 export function fillOf(status) {
-  if (status === "to_read" || status === "reading") return 0;
-  return 100; // 다 읽음, 또는 상태가 없는 둘러보기용 책장
+  return status === "to_read" || status === "reading" ? 0 : 100;
 }
 
 export const STATUS_LABEL = { to_read: "읽을 책", reading: "읽는 중", done: "다 읽음" };
 
-// 책 한 권의 책등 치수와 모양. shelfHeight는 선반 한 칸의 높이(px)입니다.
-export function spineLayout(book, shelfHeight) {
-  const seed = hash(`${book.goodsNo ?? "r"}-${book.id}`);
-  // 높이: 판형(세로 mm)에서. 없으면 책 번호에서 정합니다.
-  const tallness = book.heightMm
-    ? clamp((book.heightMm - 150) / 110, 0, 1)
-    : 0.25 + ((seed >>> 3) % 60) / 100;
-  const height = Math.round(shelfHeight * (0.62 + 0.38 * tallness));
+// 예스24의 저자 표기("유발 하라리 저/ 조현욱 역/ 이태수 감수")에서 첫 저자의 이름만 남깁니다.
+export function authorName(author) {
+  return String(author ?? "")
+    .split("/")[0]
+    .trim()
+    .replace(/\s*(공?저|편저|원저|글|그림|글그림|글·그림|지음|엮음|편)$/, "");
+}
+// "저자 · 출판사 · 쪽수" 한 줄
+export function metaLine(book, extra = []) {
+  return [authorName(book.author), book.publisher, ...extra, book.pageCount ? `${book.pageCount}쪽` : null]
+    .filter(Boolean)
+    .join(" · ");
+}
 
-  // 두께: 책등 사진이 있으면 사진 비율, 없으면 실제 두께(mm) → 쪽수 → 책 번호 순서로 정합니다.
+// 책 한 권의 책등 치수. pxPerMm은 실제 책 1mm를 화면의 몇 px로 그릴지입니다(기본 2.3).
+//   높이: 실제 책 높이(mm) × pxPerMm. 너무 작거나 큰 책은 범위 안으로 맞춥니다.
+//   폭: 책등 사진이 있으면 사진의 비율, 없으면 실제 두께(mm) → 쪽수 → 책 번호 순서로 정합니다.
+export function spineLayout(book, pxPerMm = S.pxPerMm) {
+  const seed = hash(`${book.goodsNo ?? "r"}-${book.id}`);
+  const ratio = pxPerMm / S.pxPerMm;
+  const heightMm = clamp(book.heightMm ?? 188 + ((seed >>> 3) % 30), S.minMm, S.maxMm);
+  const height = Math.round(heightMm * pxPerMm);
+
   let width;
   if (book.hasSpine && book.spineWidthPx && book.spineHeightPx) {
-    width = clamp((height * book.spineWidthPx) / book.spineHeightPx, 18, 110);
+    width = (height * book.spineWidthPx) / book.spineHeightPx;
   } else {
-    const thickness = book.thicknessMm ?? (book.pageCount ? book.pageCount * 0.062 + 4 : null);
-    const pxPerMm = book.heightMm ? height / book.heightMm : shelfHeight / 250;
-    width = thickness ? clamp(thickness * pxPerMm * 1.3, 20, 96) : 22 + ((seed >>> 7) % 31);
+    const thicknessMm = book.thicknessMm ?? (book.pageCount ? book.pageCount * 0.062 + 4 : 14 + ((seed >>> 7) % 14));
+    width = thicknessMm * pxPerMm;
   }
-  width = Math.round(width);
+  width = Math.round(clamp(width, S.minWidth * ratio, 130 * ratio));
 
-  // 아홉 권에 한 권쯤은 살짝 기울어 있습니다(너무 두꺼운 책은 세워 둡니다).
-  const tilt = seed % 9 === 0 && width < 64 ? [-4, -3, 3, 4][(seed >>> 9) % 4] : 0;
-  const font = FONTS[(seed >>> 11) % FONTS.length];
-
-  // 제목 글자 크기: 책등 너비에 맞추되, 제목이 길면 높이에 들어가도록 줄입니다.
-  // (부크크고딕 Bold가 가늘어 보여 너비의 0.6배까지 키웁니다.)
+  // 제목 글자 크기(책등 사진이 없을 때): 폭의 절반쯤, 제목이 길면 높이에 들어가도록 줄입니다.
   const length = Math.max([...book.title].length, 1);
-  const room = height - 26;
-  const fontSize = Math.round(clamp(Math.min(width * 0.6 * font.scale, (room / length) * 1.02), 9.5, 34) * 10) / 10;
+  const fontSize = Math.round(clamp(Math.min(width * 0.5, (height - 44 * ratio) / length), 11 * ratio, 30 * ratio) * 10) / 10;
 
-  // 펼쳤을 때 나오는 표지의 너비
+  // 뽑았을 때 나오는 표지의 폭
   const coverRatio = book.widthMm && book.heightMm ? clamp(book.widthMm / book.heightMm, 0.5, 0.86) : 0.68;
   const coverWidth = Math.round(height * coverRatio);
 
-  return { width, height, tilt, font, fontSize, coverWidth, ink: inkOn(book.color) };
+  return { width, height, fontSize, coverWidth, ink: inkOn(book.color) };
 }
+// 뽑은 책의 펼친 면이 차지하는 폭(책등 오른쪽부터 정보 열 끝까지)
+export const pulledWidth = (layout) => S.coverGap + layout.coverWidth + S.infoGap + S.infoWidth;

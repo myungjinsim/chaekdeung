@@ -1,97 +1,90 @@
 import React from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import styled from "@emotion/styled";
-import { toast } from "react-toastify";
 import { useAuth } from "../contexts/AuthContext";
+import theme from "../styles/theme";
+import { mobile } from "./ui";
 
+const { size, layout } = theme;
+
+// 화면 맨 위: 왼쪽에 로고, 오른쪽에 메뉴 글자와 이름. 버튼도 아래 줄도 없습니다.
 const Bar = styled.header`
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px 28px;
-  padding: 18px var(--gutter) 14px;
-  max-width: 1480px;
-  margin: 0 auto 28px;
-  border-bottom: 1.5px solid var(--ink);
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: ${layout.header}px;
+  padding: 0 var(--side);
 `;
-const Wordmark = styled(Link)`
-  font-family: var(--serif);
-  font-weight: 400;
-  font-size: 26px;
-  letter-spacing: -0.04em;
+export const Logo = styled(Link)`
+  font-family: var(--font-title);
+  font-size: ${size.logo}px;
   line-height: 1;
-  text-decoration: none;
 `;
 const Nav = styled.nav`
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
-  flex: 1;
-  font-size: 14px;
+  align-items: center;
+  gap: 30px;
+  font-size: ${size.small}px;
+  white-space: nowrap;
   a {
-    text-decoration: none;
-    padding: 2px 0;
-    border-bottom: 2px solid transparent;
+    padding-bottom: 3px;
+    border-bottom: 1px solid transparent;
+    color: var(--muted);
   }
-  a.active {
-    font-weight: 700;
+  a:hover,
+  a[data-ink="true"] {
+    color: var(--ink);
+  }
+  a[aria-current="page"] {
+    color: var(--ink);
     border-bottom-color: var(--ink);
   }
+  ${mobile} {
+    gap: 16px;
+    font-size: ${size.label}px;
+  }
 `;
-const Side = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 16px;
-  font-size: 14px;
-`;
-const Quiet = styled.button`
-  padding: 0;
-  border: 0;
-  background: none;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-`;
+
+// "둘러보기"는 남의 책장을 구경하는 화면들을 묶습니다(첫 화면, 회원 책장, 책 찾기, 인기).
+const BROWSE = /^\/($|shelf\/|books|popular)/;
 
 export default function Header() {
-  const { user, isAuthenticated, isAdmin, logout } = useAuth();
-  const navigate = useNavigate();
-  const signOut = async () => {
-    try {
-      await logout();
-      navigate("/");
-    } catch {
-      toast.error("로그아웃하지 못했습니다. 다시 시도해 주세요.");
-    }
-  };
-
+  const { user, isAuthenticated, isAdmin } = useAuth();
+  const { pathname } = useLocation();
   return (
     <Bar>
-      <Wordmark to="/" aria-label="책등 첫 화면">
+      <Logo to="/" aria-label="책등 첫 화면">
         책등
-      </Wordmark>
+      </Logo>
       <Nav aria-label="주요 메뉴">
-        {isAuthenticated && <NavLink to="/my">내 책장</NavLink>}
-        {isAuthenticated && <NavLink to="/following">팔로우한 책장</NavLink>}
-        <NavLink to="/books">책 둘러보기</NavLink>
-        <NavLink to="/popular">인기</NavLink>
-        {isAuthenticated && isAdmin() && <NavLink to="/admin">관리자</NavLink>}
-      </Nav>
-      <Side>
+        <Link to="/" aria-current={BROWSE.test(pathname) ? "page" : undefined}>
+          둘러보기
+        </Link>
+        <NavLink to="/my">내 책장</NavLink>
+        <NavLink to="/following">팔로우한 책장</NavLink>
+        {isAuthenticated && isAdmin() && <NavLink to="/admin">관리</NavLink>}
         {isAuthenticated ? (
-          <>
-            <Link to="/account">{user.name}</Link>
-            <Quiet type="button" onClick={signOut}>
-              로그아웃
-            </Quiet>
-          </>
+          <NavLink to="/account" data-ink="true">
+            {user.name}
+          </NavLink>
         ) : (
-          <>
-            <Link to="/login">로그인</Link>
-            <Link to="/register">회원가입</Link>
-          </>
+          <NavLink to="/login" data-ink="true">
+            로그인
+          </NavLink>
         )}
-      </Side>
+      </Nav>
+    </Bar>
+  );
+}
+// 메뉴 없이 로고만 두는 머리(로그인, 책장 만들기). right에는 "1 / 3" 같은 작은 표시를 둡니다.
+export function PlainHeader({ right = null }) {
+  return (
+    <Bar>
+      <Logo to="/" aria-label="책등 첫 화면">
+        책등
+      </Logo>
+      <span style={{ fontSize: size.label, color: "var(--muted)", fontVariantNumeric: "tabular-nums" }}>{right}</span>
     </Bar>
   );
 }

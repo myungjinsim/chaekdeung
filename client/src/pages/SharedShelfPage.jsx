@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../contexts/AuthContext";
 import { shelfAPI } from "../services/api";
 import ShelfView from "../components/ShelfView";
-import { Display, Eyebrow, Notice, Page } from "../components/ui";
+import { Baseline, Fill, Head, Notice, Screen, TextButton } from "../components/ui";
 
 const MEMBER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -19,22 +19,32 @@ export default function SharedShelfPage() {
     enabled: valid && !loading,
     retry: false,
   });
+  const other = (
+    <TextButton as={Link} to="/">
+      다른 책장 →
+    </TextButton>
+  );
 
-  if (valid && (isPending || loading)) return <Notice role="status">책장을 여는 중...</Notice>;
-  if (!valid || isError) {
+  if (valid && (isPending || loading))
     return (
-      <Page>
-        <Eyebrow>책장</Eyebrow>
-        <Display style={{ fontSize: "clamp(28px, 4vw, 48px)" }}>책장을 찾을 수 없습니다</Display>
-        <p style={{ marginTop: 16, color: "var(--muted)" }}>
-          주소를 다시 확인해 주세요. <Link to="/">다른 책장 보기</Link>
-        </p>
-      </Page>
+      <Screen>
+        <Notice role="status">책장을 여는 중...</Notice>
+        <Fill />
+        <Baseline />
+      </Screen>
     );
-  }
+  if (!valid || isError)
+    return (
+      <Screen>
+        <Head label="책장" title="책장을 찾을 수 없습니다" />
+        <Notice>주소를 다시 확인해 주세요.</Notice>
+        <Fill />
+        <Baseline right={other} />
+      </Screen>
+    );
   return (
-    <Page>
-      <ShelfView shelf={shelf} onChanged={refetch} actions={<Link to="/">다른 책장 보기</Link>} />
-    </Page>
+    <Screen>
+      <ShelfView shelf={shelf} variant="visit" onChanged={refetch} rightNote={other} />
+    </Screen>
   );
 }

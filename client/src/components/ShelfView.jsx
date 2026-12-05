@@ -1,54 +1,18 @@
 import React, { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import styled from "@emotion/styled";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import { useAuth } from "../contexts/AuthContext";
 import { followAPI, messageOf, recommendationAPI } from "../services/api";
-import Shelf from "./Shelf";
-import RecommendPile, { ShelfBoard, ShelfSlot } from "./RecommendPile";
-import BookSearch from "./BookSearch";
-import SpinePhotoToggle from "./SpinePhotoToggle";
+import Shelf from "./shelf/Shelf";
+import BookSearch, { SpineThumb } from "./BookSearch";
 import useMyShelf from "../utils/useMyShelf";
-import { Button, Display, Eyebrow, SectionTitle, TextButton, Textarea } from "./ui";
+import { Button, Drawer, Fill, Head, Label, Muted, Stack, Stats, TextButton, Textarea } from "./ui";
 
-// 남의 책장 한 개를 보여 주는 화면 조각입니다(첫 화면의 무작위 책장, /shelf/<회원 ID>가 함께 씁니다).
-// 읽기 전용이고, 회원은 팔로우하거나 책을 추천하고 갈 수 있습니다.
-
-const Head = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 14px 32px;
-  margin-bottom: 6px;
-`;
-const Facts = styled.p`
-  font-size: 14px;
-  color: var(--muted);
-  margin-top: 6px;
-`;
-const Side = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-`;
-const Recommend = styled.section`
-  margin-top: 44px;
-  max-width: 860px;
-`;
-const MemoBox = styled.form`
-  margin-top: 18px;
-  display: grid;
-  gap: 10px;
-  max-width: 620px;
-  small {
-    color: var(--muted);
-  }
-`;
-
-export default function ShelfView({ shelf, eyebrow = "책장", actions = null, onChanged }) {
+// 남의 책장 한 개를 보여 주는 화면 조각입니다. 읽기 전용이고, 회원은 팔로우하거나 책을 놓고(추천하고) 갈 수 있습니다.
+//   variant="home"  : 첫 화면의 무작위 책장 — 주 버튼은 '다른 책장 →'(onNext)
+//   variant="visit" : /shelf/<회원 ID> — 주 버튼은 '책 추천하고 가기'
+export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy = false, onChanged, rightNote = "" }) {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -58,9 +22,9 @@ export default function ShelfView({ shelf, eyebrow = "책장", actions = null, o
   const [memo, setMemo] = useState("");
 
   const { ownedBookIds, add, addingBookId } = useMyShelf();
-  const items = useMemo(() => shelf.items.map((item) => ({ ...item, key: item.id })), [shelf.items]);
+  const isOwner = shelf.viewer.isOwner;
   // 이 책장과 내 책장에 함께 있는 책(로그인했을 때만 셉니다)
-  const overlap = ownedBookIds && !shelf.viewer.isOwner ? shelf.items.filter((item) => ownedBookIds.has(item.book.id)).length : null;
+  const overlap = ownedBookIds && !isOwner ? shelf.items.filter((item) => ownedBookIds.has(item.book.id)).length : 0;
   const onShelf = useMemo(() => new Set(shelf.items.map((item) => item.book.goodsNo)), [shelf.items]);
   const done = shelf.items.filter((item) => item.status === "done").length;
   const refresh = () => {
@@ -68,6 +32,11 @@ export default function ShelfView({ shelf, eyebrow = "책장", actions = null, o
     queryClient.invalidateQueries({ queryKey: ["follows"] });
   };
   const toLogin = () => navigate("/login", { state: { from: location } });
+  const closeRecommend = () => {
+    setRecommending(false);
+    setPicked(null);
+    setMemo("");
+  };
 
   const follow = useMutation({
     mutationFn: () => (shelf.viewer.followId ? followAPI.unfollow(shelf.viewer.followId) : followAPI.follow(shelf.ownerId)),
@@ -81,9 +50,7 @@ export default function ShelfView({ shelf, eyebrow = "책장", actions = null, o
     mutationFn: () => recommendationAPI.create({ ownerId: shelf.ownerId, goodsNo: picked.goodsNo, memo: memo.trim() }),
     onSuccess: () => {
       toast.success("책을 놓고 갑니다. 책장 주인이 꽂을지 정합니다.");
-      setPicked(null);
-      setMemo("");
-      setRecommending(false);
+      closeRecommend();
       queryClient.invalidateQueries({ queryKey: ["recommendations-sent"] });
       refresh();
     },
@@ -99,139 +66,139 @@ export default function ShelfView({ shelf, eyebrow = "책장", actions = null, o
     onError: (error) => toast.error(messageOf(error)),
   });
 
+  const recommendButton = !isOwner && (isAuthenticated || variant === "visit") && (
+    <Button
+      type="button"
+      $primary={variant === "visit"}
+      onClick={() => (isAuthenticated ? setRecommending(true) : toLogin())}
+    >
+      책 추천하고 가기
+    </Button>
+  );
+  const memoId = `memo-${shelf.ownerId}`;
+
   return (
     <>
-      <Head>
-        <div>
-          <Eyebrow>{eyebrow}</Eyebrow>
-          <Display>{shelf.ownerName}의 책장</Display>
-          <Facts>
-            {shelf.items.length}권 · 다 읽음 {done}권 · 팔로워 {shelf.followerCount}명
-            {overlap !== null && overlap > 0 && (
-              <strong style={{ color: "var(--ink)" }}> · 나와 겹치는 책 {overlap}권</strong>
-            )}
-          </Facts>
-        </div>
-        <Side>
-          {shelf.viewer.isOwner ? (
-            <Link to="/my">내 책장입니다 — 관리하러 가기</Link>
-          ) : (
-            <Button
-              type="button"
-              $solid={!shelf.viewer.followId}
-              disabled={follow.isPending}
-              aria-pressed={Boolean(shelf.viewer.followId)}
-              onClick={() => (isAuthenticated ? follow.mutate() : toLogin())}
-            >
-              {shelf.viewer.followId ? "팔로우 중" : "팔로우"}
-            </Button>
-          )}
-          {actions}
-          <SpinePhotoToggle />
-        </Side>
-      </Head>
-
-      <ShelfBoard>
-        <ShelfSlot>
-          <Shelf
-            items={items}
-            mode="view"
-            label={`${shelf.ownerName}의 책장`}
-            emptyText="아직 꽂힌 책이 없는 책장입니다."
-            ownedBookIds={shelf.viewer.isOwner ? null : ownedBookIds}
-            onAdd={shelf.viewer.isOwner ? null : (item) => add(item.book, shelf.ownerId)}
-            addingBookId={addingBookId}
+      <Head
+        label={variant === "home" ? "지금 보는 책장" : isOwner ? "내 책장 · 다른 사람에게 보이는 모습" : "다른 사람의 책장 · 읽기 전용"}
+        title={`${shelf.ownerName}의 책장`}
+        stats={
+          <Stats
+            items={[
+              [shelf.items.length, "권"],
+              [done, "다 읽음"],
+              [shelf.followerCount, "팔로워"],
+              ...(overlap > 0 ? [[overlap, "나와 겹치는 책", true]] : []),
+            ]}
           />
-        </ShelfSlot>
-        <RecommendPile
-          items={shelf.recommendations}
-          mode="visitor"
-          busy={withdraw.isPending}
-          onWithdraw={(item) => window.confirm("놓고 간 추천을 거둘까요?") && withdraw.mutate(item)}
-        />
-      </ShelfBoard>
-
-      {!shelf.viewer.isOwner && (
-        <Recommend aria-labelledby={`recommend-${shelf.ownerId}`}>
-          {!recommending ? (
-            <p>
-              <TextButton
+        }
+        actions={
+          <>
+            {isOwner ? (
+              <Button as={Link} to="/my">
+                내 책장으로 가기
+              </Button>
+            ) : (
+              <Button
                 type="button"
-                id={`recommend-${shelf.ownerId}`}
-                onClick={() => (isAuthenticated ? setRecommending(true) : toLogin())}
+                disabled={follow.isPending}
+                aria-pressed={Boolean(shelf.viewer.followId)}
+                onClick={() => (isAuthenticated ? follow.mutate() : toLogin())}
               >
-                이 책장에 책 추천하고 가기
-              </TextButton>
-              <span style={{ color: "var(--muted)", marginLeft: 10, fontSize: 13 }}>
-                {shelf.ownerName} 님이 좋아할 것 같은 책을 메모와 함께 놓고 갈 수 있습니다.
-              </span>
-            </p>
+                {shelf.viewer.followId ? "팔로우 중" : "팔로우"}
+              </Button>
+            )}
+            {recommendButton}
+            {variant === "home" && (
+              <Button type="button" $primary disabled={nextBusy} onClick={onNext}>
+                다른 책장 →
+              </Button>
+            )}
+          </>
+        }
+      />
+      <Fill style={{ minHeight: 24 }} />
+      <Shelf
+        items={shelf.items}
+        mode="view"
+        ownerName={shelf.ownerName}
+        label={`${shelf.ownerName}의 책장`}
+        emptyText="아직 꽂힌 책이 없는 책장입니다."
+        ownedBookIds={isOwner ? null : ownedBookIds}
+        onAdd={isOwner ? null : (item) => add(item.book, shelf.ownerId)}
+        addingBookId={addingBookId}
+        pile={{
+          items: shelf.recommendations ?? [],
+          mode: "visitor",
+          busy: withdraw.isPending,
+          onWithdraw: (item) => window.confirm("놓고 간 추천을 거둘까요?") && withdraw.mutate(item),
+        }}
+        note="책등에 마우스를 올리면 책이 뽑힙니다"
+        openNote="← → 로 책등 사이를 옮겨 다닐 수 있습니다"
+        rightNote={rightNote}
+      />
+
+      {recommending && (
+        <Drawer label={`${shelf.ownerName}의 책장에`} title="책 놓고 가기" onClose={closeRecommend}>
+          {!picked ? (
+            <BookSearch
+              inputId={`recommend-search-${shelf.ownerId}`}
+              label="놓고 갈 책의 제목이나 저자"
+              renderAction={(item) =>
+                onShelf.has(item.goodsNo) ? (
+                  <Muted>이미 꽂힌 책</Muted>
+                ) : (
+                  <Button type="button" onClick={() => setPicked(item)} aria-label={`${item.title} 고르기`}>
+                    이 책 놓고 가기
+                  </Button>
+                )
+              }
+            />
           ) : (
-            <>
-              <SectionTitle id={`recommend-${shelf.ownerId}`} style={{ marginBottom: 14 }}>
-                책 추천하고 가기
-              </SectionTitle>
-              {!picked ? (
-                <BookSearch
-                  inputId={`recommend-search-${shelf.ownerId}`}
-                  label="추천할 책의 제목이나 저자"
-                  renderAction={(item) =>
-                    onShelf.has(item.goodsNo) ? (
-                      <span>이미 꽂혀 있음</span>
-                    ) : (
-                      <Button type="button" onClick={() => setPicked(item)} aria-label={`${item.title} 고르기`}>
-                        고르기
-                      </Button>
-                    )
-                  }
-                />
-              ) : (
-                <MemoBox
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (memo.trim()) recommend.mutate();
-                  }}
-                >
-                  <p>
-                    <strong style={{ fontFamily: "var(--serif)", fontSize: 17 }}>{picked.title}</strong>{" "}
-                    <span style={{ color: "var(--muted)", fontSize: 13 }}>{picked.author}</span>{" "}
-                    <TextButton type="button" $muted onClick={() => setPicked(null)}>
-                      다른 책 고르기
-                    </TextButton>
-                  </p>
-                  <label htmlFor={`memo-${shelf.ownerId}`} style={{ fontWeight: 700, fontSize: 13 }}>
-                    추천하는 이유 (책장 주인만 읽습니다)
-                  </label>
-                  <Textarea
-                    id={`memo-${shelf.ownerId}`}
-                    value={memo}
-                    onChange={(event) => setMemo(event.target.value)}
-                    maxLength={200}
-                    required
-                    style={{ minHeight: 96, background: "#f3e27c" }}
-                    placeholder="이 책을 좋아하실 것 같은 이유를 적어 주세요."
-                  />
-                  <small>{memo.trim().length}/200자</small>
-                  <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-                    <Button type="submit" $solid disabled={!memo.trim() || recommend.isPending}>
-                      {recommend.isPending ? "놓는 중..." : "놓고 가기"}
-                    </Button>
-                    <TextButton type="button" $muted onClick={() => setRecommending(false)}>
-                      그만두기
-                    </TextButton>
-                  </div>
-                </MemoBox>
-              )}
-              {!picked && (
-                <p style={{ marginTop: 12 }}>
-                  <TextButton type="button" $muted onClick={() => setRecommending(false)}>
-                    그만두기
+            <Stack
+              as="form"
+              $gap={10}
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (memo.trim()) recommend.mutate();
+              }}
+            >
+              <div style={{ display: "flex", gap: 18, marginBottom: 18 }}>
+                <SpineThumb item={picked} />
+                <div>
+                  <strong style={{ fontSize: 16 }}>{picked.title}</strong>
+                  <br />
+                  <Muted $small>{[picked.author, picked.publisher].filter(Boolean).join(" · ")}</Muted>
+                  <br />
+                  <TextButton type="button" onClick={() => setPicked(null)} style={{ marginTop: 8 }}>
+                    고른 책 · 다른 책 고르기
                   </TextButton>
-                </p>
-              )}
-            </>
+                </div>
+              </div>
+              <Label as="label" htmlFor={memoId}>
+                추천 이유
+              </Label>
+              <Textarea
+                id={memoId}
+                value={memo}
+                onChange={(event) => setMemo(event.target.value)}
+                maxLength={200}
+                required
+                autoFocus
+                placeholder="이 책을 좋아하실 것 같은 이유를 적어 주세요."
+              />
+              <Muted $small>{memo.trim().length} / 200</Muted>
+              <div style={{ marginTop: 8 }}>
+                <Button type="submit" $primary disabled={!memo.trim() || recommend.isPending}>
+                  {recommend.isPending ? "놓는 중..." : "메모와 함께 놓고 가기"}
+                </Button>
+              </div>
+              <Muted $small style={{ marginTop: 14 }}>
+                메모는 {shelf.ownerName} 님과 나만 읽을 수 있습니다
+              </Muted>
+            </Stack>
           )}
-        </Recommend>
+        </Drawer>
       )}
     </>
   );

@@ -1,8 +1,11 @@
 import { Global, css } from "@emotion/react";
+import theme from "./theme";
 
-// 화면 전체의 바탕. 색은 책이 내고, 화면은 종이색과 먹색만 씁니다.
+const { color, font, size, layout, motion } = theme;
+
+// 테마 값을 CSS 변수로 내보내고, 화면 전체의 바탕을 정합니다.
 const styles = css`
-  /* 제목용 RIDI바탕(굵기 하나)과 책등용 부크크고딕 Bold. 받은 파일을 고치지 않고 그대로 싣습니다. */
+  /* 제목용 리디바탕(굵기 하나)과 책등용 부크크 고딕 Bold. 받은 파일을 고치지 않고 그대로 싣습니다. */
   @font-face {
     font-family: "RIDIBatang";
     src: url("/fonts/RIDIBatang.otf") format("opentype");
@@ -18,19 +21,26 @@ const styles = css`
     font-display: swap;
   }
   :root {
-    --paper: #ecebe6;
-    --paper-deep: #e1dfd8;
-    --ink: #151515;
-    --muted: #6d6a63;
-    --line: #151515;
-    --hair: rgba(21, 21, 21, 0.16);
-    --warn: #b3261e;
-    --sans: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
-    /* 제목: RIDI바탕. 아직 내려받는 중이거나 실패하면 기기의 명조 계열로 보입니다. */
-    --serif: "RIDIBatang", "AppleMyungjo", "Nanum Myeongjo", "Batang", serif;
-    /* 책등 글자: 부크크고딕 Bold. 대체는 기기의 고딕입니다. */
-    --spine: "Bookk Gothic", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-    --gutter: clamp(16px, 4vw, 56px);
+    --bg: ${color.bg};
+    --ink: ${color.ink};
+    --muted: ${color.muted};
+    --accent: ${color.accent};
+    --hairline: ${color.hairline};
+    --plate: ${color.plate};
+    --plate-line: ${color.plateLine};
+    --plate-ink: ${color.plateInk};
+    --drawer: ${color.drawer};
+    --veil: ${color.veil};
+    --font-title: ${font.title};
+    --font-spine: ${font.spine};
+    --font-ui: ${font.ui};
+    --side: ${layout.side}px;
+    --ease: ${motion.ease};
+  }
+  @media (max-width: ${layout.mobile}px) {
+    :root {
+      --side: ${layout.sideMobile}px;
+    }
   }
   *,
   *::before,
@@ -42,20 +52,21 @@ const styles = css`
   }
   body {
     margin: 0;
-    background: var(--paper);
+    background: var(--bg);
     color: var(--ink);
-    font-family: var(--sans);
-    font-size: 15px;
+    font-family: var(--font-ui);
+    font-size: ${size.text}px;
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
-    /* RIDI바탕은 굵기가 하나입니다. 브라우저가 억지로 굵게·기울여 그리지 않게 합니다. */
+    /* 리디바탕은 굵기가 하나입니다. 브라우저가 억지로 굵게·기울여 그리지 않게 합니다. */
     font-synthesis: none;
     word-break: keep-all;
     overflow-wrap: anywhere;
+    overflow-x: hidden;
   }
   a {
     color: inherit;
-    text-underline-offset: 3px;
+    text-decoration: none;
   }
   button,
   input,
@@ -63,6 +74,7 @@ const styles = css`
   select {
     font: inherit;
     color: inherit;
+    border-radius: 0;
   }
   button {
     cursor: pointer;
@@ -70,8 +82,18 @@ const styles = css`
   h1,
   h2,
   h3,
-  p {
+  p,
+  dl,
+  dd,
+  figure,
+  blockquote {
     margin: 0;
+  }
+  ul,
+  ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
   }
   :focus-visible {
     outline: 2px solid var(--ink);
@@ -79,7 +101,7 @@ const styles = css`
   }
   ::selection {
     background: var(--ink);
-    color: var(--paper);
+    color: var(--bg);
   }
   .sr-only {
     position: absolute;
@@ -91,11 +113,14 @@ const styles = css`
   }
   .Toastify__toast {
     border-radius: 0;
-    font-family: var(--sans);
-    font-size: 14px;
-    color: var(--ink);
+    font-family: var(--font-ui);
+    font-size: ${size.small}px;
+    color: var(--bg);
+    background: var(--ink);
     box-shadow: none;
-    border: 1.5px solid var(--ink);
+  }
+  .Toastify__close-button {
+    color: var(--bg);
   }
 `;
 

@@ -3,9 +3,11 @@ import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 import { useAuth } from "../contexts/AuthContext";
+import AuthLayout from "../components/AuthLayout";
 import SocialLoginButtons from "../components/SocialLoginButtons";
-import { Button, ErrorText, Field, Input, Narrow, SectionTitle } from "../components/ui";
+import { Button, ErrorText, Field, Input, Stack, TextButton } from "../components/ui";
 
+// 회원가입: 이메일과 비밀번호만 받습니다. 책장에 붙일 이름은 가입 직후 "책장 만들기" 첫 화면에서 정합니다.
 export default function RegisterPage() {
   const { register: signUp, isAuthenticated } = useAuth();
   const navigate = useNavigate();
@@ -20,8 +22,9 @@ export default function RegisterPage() {
     if (isAuthenticated) navigate("/my", { replace: true });
   }, [isAuthenticated, navigate]);
 
-  const submit = async ({ name, email, password }) => {
-    const result = await signUp({ name, email, password });
+  const submit = async ({ email, password }) => {
+    // 이름은 우선 이메일 앞부분으로 두고, 다음 화면에서 바꿉니다.
+    const result = await signUp({ name: email.trim().split("@")[0].slice(0, 80), email, password });
     if (!result.success) {
       toast.error(/already registered/i.test(result.message) ? "이미 가입한 이메일입니다." : result.message);
       return;
@@ -31,32 +34,14 @@ export default function RegisterPage() {
   };
 
   return (
-    <Narrow>
-      <SectionTitle as="h1" style={{ margin: "24px 0 8px" }}>
-        회원가입
-      </SectionTitle>
-      <p style={{ color: "var(--muted)", marginBottom: 28, fontSize: 14 }}>
-        가입하면 내 책장이 만들어집니다. 책장은 누구나 읽기 전용으로 볼 수 있습니다.
-      </p>
-      <form onSubmit={handleSubmit(submit)} style={{ display: "grid", gap: 20 }} noValidate>
-        <Field>
-          닉네임
-          <Input
-            autoComplete="nickname"
-            aria-invalid={Boolean(errors.name)}
-            {...register("name", {
-              required: "닉네임을 입력하세요.",
-              maxLength: { value: 80, message: "닉네임은 80자까지 쓸 수 있습니다." },
-              validate: (value) => value.trim().length > 0 || "닉네임을 입력하세요.",
-            })}
-          />
-          {errors.name && <ErrorText>{errors.name.message}</ErrorText>}
-        </Field>
+    <AuthLayout>
+      <Stack as="form" $gap={18} onSubmit={handleSubmit(submit)} noValidate>
         <Field>
           이메일
           <Input
             type="email"
             autoComplete="email"
+            placeholder="name@example.com"
             aria-invalid={Boolean(errors.email)}
             {...register("email", {
               required: "이메일을 입력하세요.",
@@ -66,7 +51,7 @@ export default function RegisterPage() {
           {errors.email && <ErrorText>{errors.email.message}</ErrorText>}
         </Field>
         <Field>
-          비밀번호
+          비밀번호 (8자 이상)
           <Input
             type="password"
             autoComplete="new-password"
@@ -90,14 +75,16 @@ export default function RegisterPage() {
           />
           {errors.confirm && <ErrorText>{errors.confirm.message}</ErrorText>}
         </Field>
-        <Button type="submit" $solid disabled={isSubmitting}>
-          {isSubmitting ? "가입하는 중..." : "가입하기"}
+        <Button type="submit" $primary $block disabled={isSubmitting} style={{ marginTop: 12 }}>
+          {isSubmitting ? "가입하는 중..." : "이메일로 가입하기"}
         </Button>
-      </form>
+      </Stack>
       <SocialLoginButtons />
-      <p style={{ marginTop: 24, fontSize: 14 }}>
-        이미 가입하셨나요? <Link to="/login">로그인</Link>
+      <p style={{ marginTop: 22 }}>
+        <TextButton as={Link} to="/login" $ink>
+          이미 가입하셨나요? 로그인 →
+        </TextButton>
       </p>
-    </Narrow>
+    </AuthLayout>
   );
 }

@@ -1,0 +1,70 @@
+// 디자인 값은 이 파일 한 곳에만 둡니다. 화면과 부품은 여기서 만든 CSS 변수(GlobalStyles.jsx)와 값만 씁니다.
+// 방향: 책등이 화면의 주인공. 흰 카드·둥근 모서리·그림자 장식 없이, 선과 글자로만 짜는 편집 디자인.
+// 이 밖의 색은 책등·표지 사진과 책의 대표색에서만 나옵니다.
+export const theme = {
+  color: {
+    bg: "#EFECE5",
+    ink: "#111111",
+    muted: "#6F6B63",
+    accent: "#DA4627", // 겹치는 책의 점과 숫자, 입력 커서에만
+    hairline: "rgba(17, 17, 17, 0.14)", // 목록 사이의 가는 줄
+    plate: "#E2DFD7", // 안 읽은 책의 무채색 책등
+    plateLine: "rgba(17, 17, 17, 0.1)",
+    plateInk: "#2B2A27",
+    drawer: "#F6F4EE", // 오른쪽에서 나오는 창
+    veil: "rgba(17, 17, 17, 0.35)", // 창 뒤를 가리는 막
+  },
+  font: {
+    title: '"RIDIBatang", "AppleMyungjo", "Nanum Myeongjo", "Batang", serif',
+    spine: '"Bookk Gothic", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif',
+    ui: '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif',
+  },
+  size: {
+    logo: 25,
+    title: 56, // 책장 이름·화면 제목(이보다 키우지 않습니다)
+    titleMobile: 34,
+    heading: 34, // 뽑은 책 제목, 옆 창 제목
+    stat: 38, // 통계 숫자
+    subhead: 24, // 팔로우한 책장의 책장 이름
+    quote: 16.5,
+    body: 15,
+    text: 14,
+    small: 13,
+    label: 12,
+  },
+  layout: {
+    side: 48, // 화면 좌우 여백
+    sideMobile: 20,
+    header: 68,
+    strip: 56, // 선반 선 아래 안내 줄의 높이
+    line: 2, // 선반 선의 굵기
+    drawer: 520,
+    mobile: 640, // 이 폭 이하를 휴대폰 화면으로 봅니다
+  },
+  shelf: {
+    pxPerMm: 2.3, // 책등 높이 = 실제 책 높이(mm) × 이 값
+    heightRatio: 0.58, // 가장 큰 책등이 화면 높이에서 차지할 수 있는 몫
+    minMm: 178, // 이보다 작은 책도 이 높이로 세웁니다
+    maxMm: 225,
+    smallScale: 0.455, // 팔로우한 책장의 작은 선반
+    gap: 4, // 책등 사이
+    minWidth: 26,
+    lift: 16, // 뽑을 때 올라오는 높이
+    coverGap: 4, // 책등과 표지 사이
+    infoGap: 26, // 표지와 정보 열 사이
+    infoWidth: 300,
+    tail: 30, // 펼친 면과 다음 책 사이
+    dot: 7, // 겹치는 책 점
+    dotOffset: 10,
+    lying: { height: 44, font: 17, shift: 14, min: 250, max: 272 }, // 눕힌 추천 책
+  },
+  motion: {
+    lift: 180, // 올라옴(ms)
+    open: 450, // 펼침(ms)
+    ease: "cubic-bezier(0.22, 1, 0.36, 1)",
+    hoverDelay: 180, // 스치기만 할 때는 펼치지 않도록 기다리는 시간
+    fill: 1100, // 다 읽음으로 바뀔 때 책등이 차오르는 시간
+  },
+};
+
+export default theme;

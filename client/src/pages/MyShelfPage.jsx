@@ -1,37 +1,46 @@
 import React, { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import styled from "@emotion/styled";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import { useAuth } from "../contexts/AuthContext";
 import { messageOf, recommendationAPI, shelfAPI } from "../services/api";
-import Shelf from "../components/Shelf";
-import RecommendPile, { ShelfBoard, ShelfSlot } from "../components/RecommendPile";
-import SpinePhotoToggle from "../components/SpinePhotoToggle";
-import BookSearch from "../components/BookSearch";
-import { Button, Display, Eyebrow, ErrorText, Notice, Page, SectionTitle, Tab, Tabs, TextButton } from "../components/ui";
+import Shelf from "../components/shelf/Shelf";
+import AddBookDrawer from "../components/AddBookDrawer";
+import {
+  Actions,
+  Baseline,
+  Button,
+  ErrorText,
+  Fill,
+  Head,
+  Heading,
+  Input,
+  Muted,
+  Notice,
+  Screen,
+  Stack,
+  Stats,
+  Tab,
+  Tabs,
+  TextButton,
+} from "../components/ui";
 import { STATUS_LABEL } from "../utils/spine";
+import { firstStep, saveStep, savedStep } from "../utils/onboarding";
 
-const Head = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px 32px;
-  margin-bottom: 6px;
-`;
-const Section = styled.section`
-  margin-top: 64px;
-`;
 const FILTERS = [["all", "전체"], ...Object.entries(STATUS_LABEL)];
 
 export default function MyShelfPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState("all");
   const [busyKey, setBusyKey] = useState(null);
+  // 책 꽂기 창: null이면 닫힘, 문자열이면 그 검색어로 열림
+  const [adding, setAdding] = useState(null);
+  const [saved, setSaved] = useState(() => savedStep(user));
+  const [firstQuery, setFirstQuery] = useState("");
   const { data: shelf = [], isPending, isError, error } = useQuery({ queryKey: ["shelf"], queryFn: shelfAPI.mine });
-  // 다른 회원이 내 책장 옆에 놓고 간 책(결정을 기다리는 추천)
+  // 다른 회원이 내 책장에 놓고 간 책(결정을 기다리는 추천)
   const { data: received = [] } = useQuery({ queryKey: ["recommendations-received"], queryFn: recommendationAPI.received });
 
   const counts = useMemo(() => {
@@ -39,13 +48,9 @@ export default function MyShelfPage() {
     for (const item of shelf) result[item.status] += 1;
     return result;
   }, [shelf]);
-  const items = useMemo(
-    () => shelf.filter((item) => filter === "all" || item.status === filter).map((item) => ({ ...item, key: item.id })),
-    [shelf, filter],
-  );
-  const onShelf = useMemo(() => new Set(shelf.map((item) => item.book.goodsNo)), [shelf]);
+  const items = useMemo(() => shelf.filter((item) => filter === "all" || item.status === filter), [shelf, filter]);
 
-  // 읽기 상태 바꾸기: 화면을 먼저 바꿔 색이 바로 차오르게 하고, 서버가 거절하면 되돌립니다.
+  // 읽기 상태 바꾸기: 화면을 먼저 바꿔 책등이 바로 차오르게 하고, 서버가 거절하면 되돌립니다.
   const changeStatus = async (item, status) => {
     const previous = queryClient.getQueryData(["shelf"]);
     setBusyKey(item.id);
@@ -75,17 +80,6 @@ export default function MyShelfPage() {
     }
   };
 
-  const add = useMutation({
-    mutationFn: (goodsNo) => shelfAPI.add({ goodsNo }),
-    onSuccess: (item) => {
-      queryClient.setQueryData(["shelf"], (list = []) => [...list, item]);
-      queryClient.invalidateQueries({ queryKey: ["yes24-search"] });
-      setFilter("all");
-      toast.success(`'${item.book.title}'을(를) 책장에 꽂았습니다.`);
-    },
-    onError: (failure) => toast.error(messageOf(failure)),
-  });
-
   // 추천받은 책을 꽂을지 돌려보낼지 정합니다. 꽂으면 '읽을 책'으로 책장에 들어옵니다.
   const decide = useMutation({
     mutationFn: ({ item, action }) => (action === "shelve" ? recommendationAPI.shelve(item.id) : recommendationAPI.giveBack(item.id)),
@@ -111,96 +105,160 @@ export default function MyShelfPage() {
       toast.error("복사하지 못했습니다. 주소창의 주소를 직접 복사해 주세요.");
     }
   };
+  const finishOnboarding = () => {
+    saveStep(user, "done");
+    setSaved("done");
+  };
 
-  if (isPending) return <Notice role="status">책장을 가져오는 중...</Notice>;
+  if (isPending)
+    return (
+      <Screen>
+        <Notice role="status">책장을 가져오는 중...</Notice>
+        <Fill />
+        <Baseline />
+      </Screen>
+    );
+
+  const empty = shelf.length === 0;
+  // 방금 가입한 회원은 이름부터 정합니다.
+  const step = saved ?? firstStep(user, empty);
+  if (step === "name") return <Navigate to="/welcome" replace />;
+  // 책장 만들기 흐름: 빈 책장에는 첫 책 꽂기(2/3), 몇 권 꽂은 뒤에는 한 번만 뜨는 안내(3/3)
+  const welcome = step === "books" && !empty && adding === null;
+  const aside = empty ? (
+    <Stack $gap={14}>
+      <Heading>첫 책을 꽂아 보세요</Heading>
+      <p>읽은 책이나 읽고 싶은 책을 검색해 꽂습니다. 꽂으면 무채색 책등으로 들어가고, 다 읽으면 실제 책등으로 채워집니다.</p>
+      <Actions
+        as="form"
+        role="search"
+        style={{ flexWrap: "nowrap", alignItems: "flex-end", gap: 20, marginTop: 6 }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          setAdding(firstQuery.trim());
+        }}
+      >
+        <label className="sr-only" htmlFor="first-book">
+          책 제목이나 저자
+        </label>
+        <Input
+          $large
+          id="first-book"
+          value={firstQuery}
+          onChange={(event) => setFirstQuery(event.target.value)}
+          placeholder="책 제목이나 저자"
+          maxLength={60}
+          autoComplete="off"
+        />
+        <Button type="submit" $primary>
+          검색
+        </Button>
+      </Actions>
+      <p style={{ marginTop: 12 }}>
+        <TextButton as={Link} to="/" $ink>
+          남의 책장을 구경하다 꽂아 올 수도 있습니다 →
+        </TextButton>
+      </p>
+    </Stack>
+  ) : welcome ? (
+    <Stack $gap={14}>
+      <Heading>책장이 생겼어요</Heading>
+      <p>이제 다른 사람의 책장을 구경해 보세요. 끌리는 책은 뽑아 보고 내 책장에 꽂을 수 있습니다.</p>
+      <Actions style={{ gap: 16, marginTop: 6 }}>
+        <Button
+          type="button"
+          $primary
+          onClick={() => {
+            finishOnboarding();
+            navigate("/");
+          }}
+        >
+          책장 구경하러 가기 →
+        </Button>
+        <TextButton
+          type="button"
+          onClick={() => {
+            finishOnboarding();
+            setAdding("");
+          }}
+        >
+          계속 꽂기
+        </TextButton>
+      </Actions>
+    </Stack>
+  ) : null;
+  const stepMark = step === "books" ? (empty ? "2 / 3" : welcome ? "3 / 3" : null) : null;
 
   return (
-    <Page>
-      <Head>
-        <div>
-          <Eyebrow>내 책장</Eyebrow>
-          <Display>{user.name}의 책장</Display>
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "8px 28px" }}>
-        <Tabs role="group" aria-label="읽기 상태 필터">
-          {FILTERS.map(([value, text]) => (
-            <Tab key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>
-              {text}
-              <span>{counts[value]}</span>
-            </Tab>
-          ))}
-        </Tabs>
-        <SpinePhotoToggle />
-        </div>
-      </Head>
-      {isError ? (
-        <ErrorText role="alert">{messageOf(error)}</ErrorText>
-      ) : (
-        <ShelfBoard>
-          <ShelfSlot>
-            <Shelf
-              items={items}
-              mode="own"
-              label={`${user.name}의 책장`}
-              busyKey={busyKey}
-              onStatusChange={changeStatus}
-              onRemove={remove}
-              emptyText={
-                shelf.length
-                  ? "이 상태의 책이 없습니다."
-                  : "아직 꽂힌 책이 없습니다. 아래에서 책을 찾아 꽂아 보세요. 안 읽은 책은 무채색으로, 다 읽으면 색이 들어옵니다."
-              }
+    <Screen>
+      <Head
+        label="내 책장"
+        title={`${user.name}의 책장`}
+        stats={
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+            <Stats
+              items={[
+                [counts.all, "권"],
+                ...(empty ? [] : [[counts.done, "다 읽음"], [counts.to_read, "읽을 책"]]),
+                ...(received.length ? [[received.length, "추천받은 책"]] : []),
+              ]}
             />
-          </ShelfSlot>
-          <RecommendPile
-            items={received}
-            mode="owner"
-            busy={decide.isPending}
-            onShelve={(item) => decide.mutate({ item, action: "shelve" })}
-            onReturn={(item) =>
-              window.confirm(`${item.recommenderName} 님이 놓고 간 '${item.book.title}'을(를) 돌려보낼까요?`) &&
-              decide.mutate({ item, action: "return" })
-            }
-          />
-        </ShelfBoard>
-      )}
-
-      <Section aria-labelledby="add-title">
-        <SectionTitle id="add-title" style={{ marginBottom: 14 }}>
-          책 꽂기
-        </SectionTitle>
-        <BookSearch
-          renderAction={(item) =>
-            onShelf.has(item.goodsNo) ? (
-              <span>꽂혀 있음</span>
-            ) : (
-              <Button
-                type="button"
-                disabled={add.isPending}
-                onClick={() => add.mutate(item.goodsNo)}
-                aria-label={`${item.title} 책장에 꽂기`}
-              >
-                {add.isPending && add.variables === item.goodsNo ? "꽂는 중..." : "꽂기"}
+            {stepMark && <Muted $small style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{stepMark}</Muted>}
+          </div>
+        }
+        actions={
+          !empty && (
+            <>
+              <Button type="button" onClick={copyAddress}>
+                주소 복사
               </Button>
-            )
-          }
-        />
-      </Section>
-
-      <Section aria-labelledby="share-title">
-        <SectionTitle id="share-title" style={{ marginBottom: 10 }}>
-          내 책장 보여 주기
-        </SectionTitle>
-        <p style={{ fontSize: 14, color: "var(--muted)" }}>
-          내 책장은 누구나 읽기 전용으로 볼 수 있습니다.{" "}
-          <TextButton type="button" onClick={copyAddress}>
-            내 책장 주소 복사
-          </TextButton>
-        </p>
-        <p style={{ marginTop: 14, fontSize: 14 }}>
-          <Link to="/activity">내가 추천한 책과 책등 사진 제보 보기</Link>
-        </p>
-      </Section>
-    </Page>
+              <Button type="button" $primary onClick={() => setAdding("")}>
+                + 책 꽂기
+              </Button>
+            </>
+          )
+        }
+      >
+        {!empty && (
+          <Tabs role="group" aria-label="읽기 상태로 찾기" style={{ marginTop: 26 }}>
+            {FILTERS.map(([value, text]) => (
+              <Tab key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>
+                {text} {counts[value]}
+              </Tab>
+            ))}
+          </Tabs>
+        )}
+      </Head>
+      {isError && (
+        <Notice as="div">
+          <ErrorText role="alert">{messageOf(error)}</ErrorText>
+        </Notice>
+      )}
+      <Fill style={{ minHeight: 24 }} />
+      <Shelf
+        items={items}
+        mode="own"
+        label={`${user.name}의 책장`}
+        busyKey={busyKey}
+        onStatusChange={changeStatus}
+        onRemove={remove}
+        ghosts={empty}
+        emptyText="이 상태의 책이 없습니다."
+        aside={aside}
+        pile={{
+          items: received,
+          mode: "owner",
+          busy: decide.isPending,
+          onShelve: (item) => decide.mutate({ item, action: "shelve" }),
+          onReturn: (item) =>
+            window.confirm(`${item.recommenderName} 님이 놓고 간 '${item.book.title}'을(를) 돌려보낼까요?`) &&
+            decide.mutate({ item, action: "return" }),
+        }}
+        note={empty ? "아직 꽂힌 책이 없습니다" : "다 읽은 책은 실제 책등으로, 아직 안 읽은 책은 제목만"}
+        openNote="상태를 바꾸면 책등이 채워집니다"
+        rightNote={empty ? "" : `${items.length}권`}
+      />
+      {adding !== null && <AddBookDrawer shelf={shelf} initialQuery={adding} onClose={() => setAdding(null)} />}
+    </Screen>
   );
 }

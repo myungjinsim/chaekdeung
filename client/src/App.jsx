@@ -1,5 +1,5 @@
 import React from "react";
-import { HashRouter, Route, Routes } from "react-router-dom";
+import { HashRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -23,10 +23,25 @@ import PopularPage from "./pages/PopularPage";
 import ActivityPage from "./pages/ActivityPage";
 import AccountPage from "./pages/AccountPage";
 import AdminPage from "./pages/AdminPage";
+import WelcomePage from "./pages/WelcomePage";
+import SpineSubmitPage from "./pages/SpineSubmitPage";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, retry: 1, refetchOnWindowFocus: false } },
 });
+
+// 로그인·회원가입·책장 만들기 화면은 로고만 있는 머리를 스스로 그리고, 나머지 화면에는 메뉴와 아래 표기를 둡니다.
+function Chrome({ children }) {
+  const { pathname } = useLocation();
+  if (["/login", "/register", "/welcome"].includes(pathname)) return children;
+  return (
+    <>
+      <Header />
+      {children}
+      <Footer />
+    </>
+  );
+}
 
 function App() {
   // 소셜 로그인을 마치고 돌아오는 주소는 라우터 밖에서 처리합니다.
@@ -43,7 +58,7 @@ function App() {
       <AuthProvider>
         <HashRouter>
           <GlobalStyles />
-          <Header />
+          <Chrome>
           <Routes>
             {/* 누구나 볼 수 있는 화면 */}
             <Route path="/" element={<HomePage />} />
@@ -54,7 +69,9 @@ function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             {/* 로그인이 필요한 화면 */}
+            <Route path="/welcome" element={<ProtectedRoute><WelcomePage /></ProtectedRoute>} />
             <Route path="/my" element={<ProtectedRoute><MyShelfPage /></ProtectedRoute>} />
+            <Route path="/book/:id/spine" element={<ProtectedRoute><SpineSubmitPage /></ProtectedRoute>} />
             <Route path="/following" element={<ProtectedRoute><FollowingPage /></ProtectedRoute>} />
             <Route path="/activity" element={<ProtectedRoute><ActivityPage /></ProtectedRoute>} />
             <Route path="/account" element={<ProtectedRoute><AccountPage /></ProtectedRoute>} />
@@ -62,7 +79,7 @@ function App() {
             <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
             <Route path="*" element={<Notice>찾는 화면이 없습니다.</Notice>} />
           </Routes>
-          <Footer />
+          </Chrome>
           <ToastContainer position="bottom-right" autoClose={2800} hideProgressBar closeOnClick theme="light" />
         </HashRouter>
       </AuthProvider>

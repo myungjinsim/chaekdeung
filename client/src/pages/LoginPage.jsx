@@ -4,7 +4,8 @@ import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 import { useAuth } from "../contexts/AuthContext";
 import SocialLoginButtons from "../components/SocialLoginButtons";
-import { Button, ErrorText, Field, Input, Narrow, SectionTitle } from "../components/ui";
+import AuthLayout from "../components/AuthLayout";
+import { Button, ErrorText, Field, Input, Stack, TextButton } from "../components/ui";
 
 export default function LoginPage() {
   const { login, isAuthenticated, authError } = useAuth();
@@ -32,16 +33,14 @@ export default function LoginPage() {
   };
 
   return (
-    <Narrow>
-      <SectionTitle as="h1" style={{ margin: "24px 0 28px" }}>
-        로그인
-      </SectionTitle>
-      <form onSubmit={handleSubmit(submit)} style={{ display: "grid", gap: 20 }} noValidate>
+    <AuthLayout>
+      <Stack as="form" $gap={18} onSubmit={handleSubmit(submit)} noValidate>
         <Field>
           이메일
           <Input
             type="email"
             autoComplete="email"
+            placeholder="name@example.com"
             aria-invalid={Boolean(errors.email)}
             {...register("email", { required: "이메일을 입력하세요." })}
           />
@@ -58,15 +57,17 @@ export default function LoginPage() {
           {errors.password && <ErrorText>{errors.password.message}</ErrorText>}
         </Field>
         {authError && <ErrorText role="alert">{authError}</ErrorText>}
-        <Button type="submit" $solid disabled={isSubmitting}>
-          {isSubmitting ? "로그인 중..." : "로그인"}
+        <Button type="submit" $primary $block disabled={isSubmitting} style={{ marginTop: 12 }}>
+          {isSubmitting ? "로그인 중..." : "이메일로 로그인"}
         </Button>
-      </form>
+      </Stack>
       <SocialLoginButtons />
-      <p style={{ marginTop: 24, fontSize: 14 }}>
-        처음이신가요? <Link to="/register">회원가입</Link>
+      <p style={{ marginTop: 22 }}>
+        <TextButton as={Link} to="/register" $ink>
+          처음이신가요? 이메일로 가입하기 →
+        </TextButton>
       </p>
-    </Narrow>
+    </AuthLayout>
   );
 }
 
