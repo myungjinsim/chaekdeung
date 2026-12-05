@@ -1,0 +1,26 @@
+# Render 배포 설정(서버). Render 대시보드에서 "New > Blueprint"로 이 저장소를 연결하면 읽습니다.
+# 값이 비어 있는 항목(sync: false)은 Render 화면에서 직접 입력합니다. 비밀값은 이 파일에 적지 않습니다.
+services:
+  - type: web
+    name: chaekdeung-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      # 화면(Vercel) 주소. 이 주소에서 온 요청만 허용합니다. 예: https://chaekdeung.vercel.app
+      - key: CLIENT_URL
+        sync: false
+      # 책등 사진은 Supabase Storage에 저장합니다.
+      - key: STORAGE_DRIVER
+        value: supabase

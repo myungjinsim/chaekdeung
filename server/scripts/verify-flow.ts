@@ -1,0 +1,247 @@
+import "dotenv/config";
+import { randomBytes } from "node:crypto";
+import { deflateSync } from "node:zlib";
+import { createClient } from "@supabase/supabase-js";
+import { getSupabase } from "../src/config/supabase";
+
+// 실행 중인 API 서버에 실제 HTTP 요청을 보내 서비스의 전체 흐름과 권한을 확인합니다.
+//   예스24 검색(실제 응답) → 꽂기(읽을 책) → 다 읽음 → 감상평 → 좋아요 → 인기 TOP
+//   → 책장 코드·공개 설정·팔로우 → 남의 책장에서 꽂기 → 추천 → 주인이 꽂기
+//   → 책등 사진 제보 → 관리자 승인
+// 이 실행에서 만든 임시 계정 세 개(회원A·회원B·관리자)와 그 데이터는 끝나면 지웁니다.
+//   npm run verify:flow            (API 주소 기본값 http://localhost:3000, API_URL로 바꿀 수 있음)
+const API = (process.env.API_URL ?? `http://localhost:${process.env.PORT ?? 3000}`).replace(/\/$/, "");
+const SEARCH_QUERY = process.env.VERIFY_QUERY ?? "모순 양귀자";
+
+type Result = { status: number; body: any; headers: Headers }; // eslint-disable-line @typescript-eslint/no-explicit-any
+let passed = 0;
+let failed = 0;
+function check(label: string, ok: boolean, detail = "") {
+  if (ok) passed += 1;
+  else failed += 1;
+  console.log(`  ${ok ? "✔" : "✘"} ${label}${detail ? ` — ${detail}` : ""}`);
+}
+async function api(method: string, path: string, token?: string, body?: unknown, raw?: { type: string; bytes: Buffer }): Promise<Result> {
+  const response = await fetch(API + path, {
+    method,
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(raw ? { "Content-Type": raw.type } : body !== undefined ? { "Content-Type": "application/json" } : {}),
+    },
+    body: raw ? new Uint8Array(raw.bytes) : body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const text = await response.text();
+  let parsed: unknown = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = text;
+  }
+  return { status: response.status, body: parsed, headers: response.headers };
+}
+
+// 시험용 책등 사진: 세로로 긴 단색 PNG
+function spinePng(width = 110, height = 1000): Buffer {
+  const raw = Buffer.alloc((width * 3 + 1) * height, 0x66);
+  for (let y = 0; y < height; y++) raw[y * (width * 3 + 1)] = 0;
+  const table = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    let crc = 0xffffffff;
+    for (const byte of body) crc = table[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
+    return Buffer.concat([length, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+async function main() {
+  const url = process.env.SUPABASE_URL!;
+  const publishable = process.env.SUPABASE_PUBLISHABLE_KEY;
+  if (!publishable) throw new Error("서버 .env에 SUPABASE_PUBLISHABLE_KEY가 필요합니다.");
+  const health = await api("GET", "/health").catch(() => null);
+  if (health?.status !== 200) throw new Error(`${API} 에서 API 서버가 응답하지 않습니다. 먼저 npm run dev로 서버를 띄우세요.`);
+
+  const service = getSupabase();
+  const run = `verify-${Date.now()}-${randomBytes(3).toString("hex")}`;
+  const password = `V1!${randomBytes(18).toString("base64url")}`;
+  const ids: Record<string, string> = {};
+  const tokens: Record<string, string> = {};
+  const createdBookIds: number[] = [];
+
+  try {
+    // ── 계정: 이메일 가입(관리자 API)과 이메일·비밀번호 로그인 ────────────────
+    console.log("\n[1] 이메일 로그인");
+    for (const [role, name] of [["a", "검증 회원A"], ["b", "검증 회원B"], ["admin", "검증 관리자"]]) {
+      const email = `${run}-${role}@example.com`;
+      const created = await service.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name } });
+      if (created.error) throw created.error;
+      ids[role] = created.data.user.id;
+      const browser = createClient(url, publishable, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+      const signedIn = await browser.auth.signInWithPassword({ email, password });
+      if (signedIn.error) throw signedIn.error;
+      tokens[role] = signedIn.data.session!.access_token;
+    }
+    const roleChange = await service.rpc("set_chaekdeung_user_type", { p_user_id: ids.admin, p_user_type: "admin" });
+    if (roleChange.error) throw roleChange.error;
+    const me = await api("GET", "/api/auth/me", tokens.a);
+    check("이메일·비밀번호로 로그인하고 내 정보를 받는다", me.status === 200 && me.body.data.user.name === "검증 회원A" && me.body.data.user.userType === "user");
+    const providers = await api("GET", "/api/auth/providers");
+    check("로그인 방식 상태(이메일·Google·네이버)를 알려 준다", providers.status === 200 && providers.body.data.email.enabled === true, `google=${providers.body.data?.google?.enabled}, naver=${providers.body.data?.naver?.enabled}`);
+
+    // ── 비회원: 읽기만 ───────────────────────────────────────────────────────
+    console.log("\n[2] 비회원 권한");
+    const guestBooks = await api("GET", "/api/books?limit=5");
+    check("비회원이 책 목록을 읽는다", guestBooks.status === 200 && guestBooks.body.data.items.length > 0, `${guestBooks.body.data?.total}권`);
+    check("비회원은 인기 TOP을 읽는다", (await api("GET", "/api/books/popular")).status === 200 && (await api("GET", "/api/reviews/popular")).status === 200);
+    for (const [method, path] of [["GET", "/api/shelf"], ["POST", "/api/shelf"], ["GET", "/api/books/search?q=책"], ["POST", "/api/reviews"], ["POST", "/api/follows"], ["POST", "/api/recommendations"], ["GET", "/api/users/all"]])
+      check(`비회원의 ${method} ${path} 는 401`, (await api(method, path, undefined, method === "GET" ? undefined : {})).status === 401);
+
+    // ── 검색 → 꽂기 → 다 읽음 ────────────────────────────────────────────────
+    console.log("\n[3] 책 검색(예스24 실제 응답) → 꽂기 → 다 읽음");
+    const search = await api("GET", `/api/books/search?q=${encodeURIComponent(SEARCH_QUERY)}`, tokens.a);
+    const found = search.body?.data?.[0];
+    check("예스24 검색 결과를 받는다", search.status === 200 && Boolean(found?.goodsNo), found ? `'${found.title}' (${found.author}, ${found.publisher}), 상품번호 ${found.goodsNo}` : JSON.stringify(search.body));
+    const added = await api("POST", "/api/shelf", tokens.a, { goodsNo: found.goodsNo });
+    const item = added.body.data;
+    check("꽂으면 '읽을 책'(무채색)으로 들어가고 책 정보가 채워진다", added.status === 201 && item.status === "to_read" && item.finishedAt === null && item.book.title.length > 0, `쪽수 ${item?.book.pageCount}, 크기 ${item?.book.widthMm}×${item?.book.heightMm}×${item?.book.thicknessMm}mm, 책등 사진 ${item?.book.hasSpine ? "있음" : "없음"}, 대표색 ${item?.book.color}`);
+    check("같은 책을 두 번 꽂을 수 없다", (await api("POST", "/api/shelf", tokens.a, { goodsNo: found.goodsNo })).status === 409);
+    const done = await api("PUT", `/api/shelf/${item.id}`, tokens.a, { status: "done" });
+    check("'다 읽음'으로 바꾸면 다 읽은 날이 기록된다", done.status === 200 && done.body.data.status === "done" && Boolean(done.body.data.finishedAt), `다 읽은 날 ${done.body.data?.finishedAt}`);
+    check("읽기 상태 필터가 동작한다", (await api("GET", "/api/shelf?status=done", tokens.a)).body.data.length === 1 && (await api("GET", "/api/shelf?status=to_read", tokens.a)).body.data.length === 0);
+    check("다른 회원은 이 책의 상태를 바꾸거나 뺄 수 없다(403)", (await api("PUT", `/api/shelf/${item.id}`, tokens.b, { status: "to_read" })).status === 403 && (await api("DELETE", `/api/shelf/${item.id}`, tokens.b)).status === 403);
+
+    // ── 감상평 → 좋아요 → 인기 TOP ──────────────────────────────────────────
+    console.log("\n[4] 감상평 → 좋아요 → 인기 TOP");
+    const bookId = item.book.id as number;
+    check("책장에 없는 책에는 감상평을 쓸 수 없다(400)", (await api("POST", "/api/reviews", tokens.b, { bookId, body: "꽂지 않은 책" })).status === 400);
+    const review = await api("POST", "/api/reviews", tokens.a, { bookId, body: `${run} 검증용 감상평입니다.`, rating: 5 });
+    check("책 상세에서 감상평을 쓴다", review.status === 201 && review.body.data.authorName === "검증 회원A");
+    const publicReviews = await api("GET", `/api/reviews?bookId=${bookId}`);
+    check("비회원이 그 책의 감상평을 읽는다", publicReviews.body.data.some((entry: { id: number }) => entry.id === review.body.data.id));
+    check("다른 회원은 감상평을 고치거나 지울 수 없다(403)", (await api("PUT", `/api/reviews/${review.body.data.id}`, tokens.b, { body: "남이 고침" })).status === 403 && (await api("DELETE", `/api/reviews/${review.body.data.id}`, tokens.b)).status === 403);
+    check("자기 감상평에는 좋아요를 누를 수 없다(403)", (await api("POST", `/api/reviews/${review.body.data.id}/like`, tokens.a)).status === 403);
+    const like = await api("POST", `/api/reviews/${review.body.data.id}/like`, tokens.b);
+    const likeAgain = await api("POST", `/api/reviews/${review.body.data.id}/like`, tokens.b);
+    check("다른 회원이 좋아요를 누르면 1이 되고, 두 번 눌러도 1이다", like.body.data.likeCount === 1 && likeAgain.body.data.likeCount === 1);
+    const topReviews = await api("GET", "/api/reviews/popular?limit=50");
+    check("좋아요 많은 감상평 TOP에 나타난다", topReviews.body.data.some((entry: { id: number }) => entry.id === review.body.data.id));
+    const topBooks = await api("GET", "/api/books/popular?limit=50");
+    check("가장 많이 꽂힌 책 TOP에 나타난다", topBooks.body.data.some((entry: { id: number }) => entry.id === bookId));
+    const detail = await api("GET", `/api/books/${bookId}`);
+    check("책 상세에 꽂은 사람 수와 감상평 수가 나온다", detail.body.data.shelfCount >= 1 && detail.body.data.reviewCount >= 1, `${detail.body.data.shelfCount}명이 꽂음, 감상평 ${detail.body.data.reviewCount}편`);
+
+    // ── 책장 코드, 공개 설정, 팔로우, 남의 책장에서 꽂기 ─────────────────────
+    console.log("\n[5] 책장 코드 · 공개 설정 · 팔로우 · 남의 책장에서 꽂기");
+    const code = (await api("GET", "/api/shelf/code", tokens.a)).body.data.code as string;
+    check("가입할 때 책장 코드가 만들어져 있다", /^[2-9A-HJ-NP-Z]{8}$/.test(code));
+    const guestView = await api("GET", `/api/shelves/${code}`);
+    check("비회원이 코드로 책장을 읽는다(주인의 ID·이메일 없음)", guestView.status === 200 && guestView.body.data.ownerName === "검증 회원A" && !JSON.stringify(guestView.body).includes(ids.a) && !JSON.stringify(guestView.body).includes("@example.com"));
+    const wrong = await api("GET", "/api/shelves/ZZZZZZZZ");
+    const malformed = await api("GET", "/api/shelves/abc");
+    check("틀린 코드와 형식이 다른 코드는 같은 응답(404)이다", wrong.status === 404 && malformed.status === 404 && JSON.stringify(wrong.body) === JSON.stringify(malformed.body));
+    const follow = await api("POST", "/api/follows", tokens.b, { code });
+    check("다른 회원의 책장을 팔로우한다", follow.status === 201 && Number.isInteger(follow.body.data.followId));
+    check("자기 책장은 팔로우할 수 없다(400)", (await api("POST", "/api/follows", tokens.a, { code })).status === 400);
+    const followed = await api("GET", "/api/follows", tokens.b);
+    check("팔로우한 책장 모아 보기에 그 책장이 책과 함께 나온다", followed.body.data[0]?.ownerName === "검증 회원A" && followed.body.data[0]?.visible === true && followed.body.data[0]?.items.length === 1);
+    const fromShelf = await api("POST", "/api/shelf", tokens.b, { bookId, fromCode: code });
+    check("남의 책장에서 본 책을 내 책장에 꽂으면 발견한 곳이 남는다", fromShelf.status === 201 && fromShelf.body.data.foundFrom?.name === "검증 회원A");
+    const rotated = (await api("PUT", "/api/shelf/visibility", tokens.a, { visibility: "code" })).body.data;
+    check("'코드로만 보기'로 바꾸면 코드가 새로 만들어지고 이전 코드로는 못 연다", rotated.code !== code && (await api("GET", `/api/shelves/${code}`)).status === 404 && (await api("GET", `/api/shelves/${rotated.code}`)).status === 200);
+    const hidden = await api("GET", "/api/follows", tokens.b);
+    check("그러면 팔로워의 모아 보기에는 책 없이 비공개로만 남는다", hidden.body.data[0]?.visible === false && hidden.body.data[0]?.items.length === 0 && hidden.body.data[0]?.code === null);
+    await api("PUT", "/api/shelf/visibility", tokens.a, { visibility: "public" });
+    const currentCode = (await api("GET", "/api/shelf/code", tokens.a)).body.data.code as string;
+
+    // ── 추천 → 책장 주인이 꽂기 (회원 간 승인) ───────────────────────────────
+    console.log("\n[6] 책 추천 → 책장 주인이 꽂기 (회원 간 승인 트랜잭션)");
+    const catalog = (await api("GET", "/api/books?limit=60")).body.data.items as { id: number; goodsNo: number; title: string; hasSpine: boolean }[];
+    const other = catalog.find((book) => book.id !== bookId && book.hasSpine)!;
+    const memoMark = `메모-${run}`;
+    check("자기 책장에는 추천을 놓을 수 없다(400)", (await api("POST", "/api/recommendations", tokens.a, { code: currentCode, goodsNo: other.goodsNo, memo: "내 책장" })).status === 400);
+    check("이미 그 책장에 꽂힌 책은 추천할 수 없다(409)", (await api("POST", "/api/recommendations", tokens.b, { code: currentCode, goodsNo: found.goodsNo, memo: "이미 있음" })).status === 409);
+    const recommendation = await api("POST", "/api/recommendations", tokens.b, { code: currentCode, goodsNo: other.goodsNo, memo: `${memoMark} 이 책을 좋아하실 것 같아요.` });
+    check("남의 책장에 책과 메모를 놓고 간다", recommendation.status === 201 && recommendation.body.data.status === "pending", `'${other.title}'`);
+    check("같은 책을 대기 중에 다시 추천할 수 없다(409)", (await api("POST", "/api/recommendations", tokens.b, { code: currentCode, goodsNo: other.goodsNo, memo: "또" })).status === 409);
+    const visitorView = await api("GET", `/api/shelves/${currentCode}`);
+    const lying = visitorView.body.data.recommendations[0];
+    check("방문자에게는 눕힌 책과 놓고 간 사람만 보이고 메모는 보이지 않는다", lying?.recommenderName === "검증 회원B" && lying.memo === null && !JSON.stringify(visitorView.body).includes(memoMark));
+    check("메모는 책장 주인이 읽는다", (await api("GET", "/api/recommendations/received", tokens.a)).body.data[0]?.memo.includes(memoMark));
+    check("쓴 사람이나 관리자가 대신 꽂을 수 없다(403)", (await api("POST", `/api/recommendations/${recommendation.body.data.id}/shelve`, tokens.b)).status === 403 && (await api("POST", `/api/recommendations/${recommendation.body.data.id}/shelve`, tokens.admin)).status === 403);
+    const shelved = await api("POST", `/api/recommendations/${recommendation.body.data.id}/shelve`, tokens.a);
+    const shelfAfter = (await api("GET", "/api/shelf", tokens.a)).body.data;
+    const recommendedItem = shelfAfter.find((entry: { book: { id: number } }) => entry.book.id === other.id);
+    check("주인이 꽂으면 추천 상태와 책장이 함께 바뀌고, 누가 추천했는지 남는다", shelved.status === 200 && shelved.body.data.status === "shelved" && recommendedItem?.status === "to_read" && recommendedItem.recommendedBy?.name === "검증 회원B");
+    await api("POST", `/api/recommendations/${recommendation.body.data.id}/shelve`, tokens.a);
+    check("다시 눌러도 책이 두 번 꽂히지 않는다", (await api("GET", "/api/shelf", tokens.a)).body.data.length === shelfAfter.length);
+    check("쓴 사람은 '내가 추천한 책'에서 꽂힘 상태를 본다", (await api("GET", "/api/recommendations/sent", tokens.b)).body.data[0]?.status === "shelved");
+
+    // ── 책등 사진 제보 → 관리자 승인 ─────────────────────────────────────────
+    console.log("\n[7] 책등 사진 제보 → 관리자 승인 (관리자 승인 트랜잭션)");
+    // 책등 사진이 없고, 다른 회원의 대기 중 제보가 걸려 있지 않은 책을 고릅니다.
+    const waiting = new Set(((await api("GET", "/api/spine-submissions?status=pending", tokens.admin)).body.data as { book: { id: number } }[]).map((entry) => entry.book.id));
+    const bare = catalog.find((book) => !book.hasSpine && !waiting.has(book.id)) ?? catalog.find((book) => !book.hasSpine);
+    if (!bare) {
+      check("책등 사진이 없는 책이 시드에 있다", false, "seed.sql의 책등 사진 없는 책이 모두 승인된 상태입니다. 로컬 DB를 초기화한 뒤 다시 실행하세요.");
+    } else {
+      const image = { type: "image/png", bytes: spinePng() };
+      check("책장에 꽂지 않은 책에는 사진을 올릴 수 없다(403)", (await api("POST", `/api/spine-submissions?bookId=${bare.id}`, tokens.a, undefined, image)).status === 403);
+      await api("POST", "/api/shelf", tokens.a, { bookId: bare.id });
+      check("그림이 아닌 파일은 받지 않는다(415)", (await api("POST", `/api/spine-submissions?bookId=${bare.id}`, tokens.a, undefined, { type: "image/png", bytes: Buffer.from("<script>alert(1)</script>") })).status === 415);
+      check("이미 책등 사진이 있는 책에는 올릴 수 없다(409)", (await api("POST", `/api/spine-submissions?bookId=${other.id}`, tokens.a, undefined, image)).status === 409);
+      const submission = await api("POST", `/api/spine-submissions?bookId=${bare.id}`, tokens.a, undefined, image);
+      check("책등 사진이 없는 내 책에 사진을 올린다", submission.status === 201 && submission.body.data.status === "pending", `'${bare.title}'`);
+      check("한 책에 대기 중인 제보는 한 건이다(409)", (await api("POST", `/api/spine-submissions?bookId=${bare.id}`, tokens.a, undefined, image)).status === 409);
+      const submissionId = submission.body.data.id as number;
+      check("심사 중인 사진은 다른 회원이 볼 수 없고(404) 제보자와 관리자는 본다", (await api("GET", `/api/spine-submissions/${submissionId}/image`, tokens.b)).status === 404 && (await api("GET", `/api/spine-submissions/${submissionId}/image`, tokens.a)).status === 200 && (await api("GET", `/api/spine-submissions/${submissionId}/image`, tokens.admin)).status === 200);
+      check("관리자가 아니면 목록을 보거나 승인할 수 없다(403)", (await api("GET", "/api/spine-submissions", tokens.a)).status === 403 && (await api("POST", `/api/spine-submissions/${submissionId}/approve`, tokens.a)).status === 403);
+      const approved = await api("POST", `/api/spine-submissions/${submissionId}/approve`, tokens.admin);
+      check("관리자가 승인하면 책이 그 사진을 책등으로 갖는다", approved.status === 200 && approved.body.data.hasSpine === true && /\/spines\/\d+\/[0-9a-f-]{36}\.png$/.test(approved.body.data.spineUrl), approved.body.data?.spineUrl);
+      const publicImage = approved.body.data?.spineUrl ? await fetch(approved.body.data.spineUrl) : null;
+      check("승인된 사진은 누구나 주소로 볼 수 있다", publicImage?.status === 200 && (publicImage.headers.get("content-type") ?? "").startsWith("image/"));
+      const credited = await api("GET", `/api/books/${bare.id}`);
+      check("책 상세에 '책등 사진: OO 님'이 남고, 제보는 승인 상태가 된다", credited.body.data.spineCreditName === "검증 회원A" && (await api("GET", "/api/spine-submissions/mine", tokens.a)).body.data[0]?.status === "approved");
+      createdBookIds.push(bare.id);
+    }
+
+    // ── 관리자 ───────────────────────────────────────────────────────────────
+    console.log("\n[8] 관리자 권한");
+    check("회원은 회원 목록을 볼 수 없고(403) 관리자는 본다", (await api("GET", "/api/users/all", tokens.b)).status === 403 && (await api("GET", "/api/users/all", tokens.admin)).status === 200);
+    check("회원은 책 정보를 고칠 수 없다(403)", (await api("PUT", `/api/books/${bookId}`, tokens.b, { title: "회원이 고침" })).status === 403);
+    check("관리자는 다른 회원의 감상평을 지울 수 있다", (await api("DELETE", `/api/reviews/${review.body.data.id}`, tokens.admin)).status === 204);
+    const suspended = await api("PUT", `/api/users/${ids.b}/active`, tokens.admin, { isActive: false });
+    check("관리자가 계정을 정지하면 그 회원의 요청이 막힌다(403)", suspended.status === 200 && (await api("GET", "/api/shelf", tokens.b)).status === 403);
+
+    // ── 요청 횟수 제한 ───────────────────────────────────────────────────────
+    console.log("\n[9] 책장 코드 입력 횟수 제한");
+    let limited = 0;
+    let attempts = 0;
+    for (; attempts < 40 && !limited; attempts++) limited = (await api("GET", "/api/shelves/ZZZZZZZZ")).status === 429 ? 1 : 0;
+    check("틀린 코드를 계속 넣으면 429로 막힌다", limited === 1, `이 검증에서 ${attempts}번째 요청부터 차단(10분에 30번까지)`);
+  } finally {
+    // 이 실행에서 만든 계정을 지웁니다(책장·감상평·좋아요·팔로우·추천·제보는 함께 지워짐).
+    for (const id of Object.values(ids)) await service.auth.admin.deleteUser(id).catch(() => undefined);
+    // 승인으로 책에 붙인 시험용 책등 사진은 되돌립니다.
+    for (const id of createdBookIds)
+      await service.from("books").update({ has_spine: false, spine_url: "", spine_width_px: null, spine_height_px: null, spine_submitted_by: null }).eq("id", id);
+  }
+
+  console.log(`\n결과: ${passed}건 통과, ${failed}건 실패`);
+  if (failed) process.exitCode = 1;
+}
+main().catch((error) => {
+  console.error(error.message ?? error);
+  process.exitCode = 1;
+});

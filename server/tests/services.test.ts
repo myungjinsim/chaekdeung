@@ -1,0 +1,431 @@
+jest.mock("../src/config/supabase", () => ({
+  ...jest.requireActual("../src/config/supabase"),
+  getSupabase: jest.fn(),
+  getUserSupabase: jest.fn(),
+}));
+jest.mock("../src/services/yes24.service", () => ({
+  ...jest.requireActual("../src/services/yes24.service"),
+  loadBook: jest.fn(),
+  searchBooks: jest.fn(),
+}));
+jest.mock("../src/services/storage.service", () => ({
+  ...jest.requireActual("../src/services/storage.service"),
+  getSpineStorage: jest.fn(),
+}));
+import { encode } from "jpeg-js";
+import { getSupabase, getUserSupabase } from "../src/config/supabase";
+import * as books from "../src/services/books.service";
+import * as follows from "../src/services/follows.service";
+import * as recommendations from "../src/services/recommendations.service";
+import * as reviews from "../src/services/reviews.service";
+import * as shelf from "../src/services/shelf.service";
+import * as spines from "../src/services/spineSubmissions.service";
+import { getSpineStorage } from "../src/services/storage.service";
+import * as users from "../src/services/users.service";
+import * as yes24 from "../src/services/yes24.service";
+import type { AppUser } from "../src/types/auth.types";
+
+// supabase-js의 이어 쓰는 질의(from().select().eq()...)를 흉내 냅니다.
+// 마지막 결과는 single/maybeSingle 또는 await(then)로 받습니다.
+function fakeClient() {
+  const query: Record<string, jest.Mock> & { then?: unknown } = {};
+  for (const method of ["select", "insert", "update", "delete", "eq", "in", "or", "gt", "order", "limit", "range"])
+    query[method] = jest.fn(() => query);
+  query.single = jest.fn();
+  query.maybeSingle = jest.fn();
+  const list = jest.fn().mockResolvedValue({ data: [], error: null, count: 0 });
+  query.then = (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => list().then(resolve, reject);
+  return { client: { from: jest.fn(() => query), rpc: jest.fn() }, query, list };
+}
+let service: ReturnType<typeof fakeClient>;
+let member: ReturnType<typeof fakeClient>;
+const storage = { savePending: jest.fn(), readPending: jest.fn(), removePending: jest.fn(), publish: jest.fn(), unpublish: jest.fn() };
+
+const actor: AppUser = {
+  id: "11111111-1111-4111-8111-111111111111",
+  email: "real@example.test",
+  name: "실제 회원",
+  avatar: "",
+  provider: "email",
+  userType: "user",
+  isActive: true,
+  shelfVisibility: "public",
+  createdAt: "",
+  updatedAt: "",
+};
+const otherId = "22222222-2222-4222-8222-222222222222";
+const bookRow = {
+  id: 7,
+  yes24_goods_no: 108422348,
+  title: "채식주의자",
+  author: "한강 저",
+  publisher: "창비",
+  published_on: "2022-03-28",
+  page_count: 276,
+  width_mm: 128,
+  height_mm: 194,
+  thickness_mm: 20,
+  cover_url: "https://image.yes24.com/goods/108422348/XL",
+  spine_url: "",
+  has_spine: false,
+  spine_width_px: null,
+  spine_height_px: null,
+  spine_submitted_by: null,
+  color: "#537aba",
+  created_by: null,
+  created_at: "2026-12-01",
+  updated_at: "2026-12-01",
+};
+const itemRow = { id: 3, user_id: actor.id, book_id: 7, status: "to_read", added_at: "", finished_at: null, recommendation_id: null, found_from: null, found_from_name: "", updated_at: "" };
+const reviewRow = { id: 5, user_id: otherId, book_id: 7, body: "감상", rating: 4, like_count: 2, created_at: "", updated_at: "" };
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  service = fakeClient();
+  member = fakeClient();
+  jest.mocked(getSupabase).mockReturnValue(service.client as unknown as ReturnType<typeof getSupabase>);
+  jest.mocked(getUserSupabase).mockReturnValue(member.client as unknown as ReturnType<typeof getUserSupabase>);
+  jest.mocked(getSpineStorage).mockReturnValue(storage);
+  for (const mock of Object.values(storage)) mock.mockReset().mockResolvedValue(undefined);
+});
+
+describe("책장", () => {
+  test("꽂는 사람·상태는 요청 본문이 아니라 검증한 계정과 기본값을 쓰고, 회원 토큰으로 넣는다", async () => {
+    service.query.maybeSingle.mockResolvedValue({ data: { id: 7 }, error: null });
+    member.query.single.mockResolvedValue({ data: itemRow, error: null });
+    service.list.mockResolvedValue({ data: [bookRow], error: null });
+    const item = await shelf.addToShelf(
+      { bookId: 7, user_id: otherId, userId: otherId, finished_at: "2000-01-01", id: 99, found_from: otherId },
+      actor,
+      "member-token",
+    );
+    expect(getUserSupabase).toHaveBeenCalledWith("member-token");
+    expect(member.query.insert).toHaveBeenCalledWith({ user_id: actor.id, book_id: 7, status: "to_read" });
+    expect(item).toMatchObject({ id: 3, status: "to_read", book: { id: 7, title: "채식주의자" } });
+  });
+  test("처음 꽂는 책은 서버가 예스24에서 읽은 값으로만 공용 목록에 넣는다(화면이 보낸 제목은 쓰지 않음)", async () => {
+    service.query.maybeSingle.mockResolvedValue({ data: null, error: null });
+    jest.mocked(yes24.loadBook).mockResolvedValue({ yes24_goods_no: 108422348, title: "채식주의자", color: "#537aba" });
+    service.query.single.mockResolvedValue({ data: bookRow, error: null });
+    member.query.single.mockResolvedValue({ data: itemRow, error: null });
+    service.list.mockResolvedValue({ data: [bookRow], error: null });
+    await shelf.addToShelf({ goodsNo: "108422348", title: "지어낸 제목", cover_url: "https://evil.example/x.png" }, actor, "t");
+    expect(yes24.loadBook).toHaveBeenCalledWith(108422348);
+    expect(service.query.insert).toHaveBeenCalledWith({ yes24_goods_no: 108422348, title: "채식주의자", color: "#537aba", created_by: actor.id });
+  });
+  test.each([
+    [{}, 400],
+    [{ goodsNo: "1/SIDE/XL" }, 400],
+    [{ goodsNo: "https://internal.example/" }, 400],
+    [{ bookId: "abc" }, 400],
+    [{ bookId: 7, status: "burned" }, 400],
+    [null, 400],
+  ])("잘못된 입력 %p은(는) %p로 거절하고 예스24를 부르지 않는다", async (input, status) => {
+    await expect(shelf.addToShelf(input, actor, "t")).rejects.toMatchObject({ statusCode: status });
+    expect(yes24.loadBook).not.toHaveBeenCalled();
+  });
+  test("이미 꽂힌 책은 409로 알린다", async () => {
+    service.query.maybeSingle.mockResolvedValue({ data: { id: 7 }, error: null });
+    member.query.single.mockResolvedValue({ data: null, error: { code: "23505", message: "duplicate key" } });
+    await expect(shelf.addToShelf({ bookId: 7 }, actor, "t")).rejects.toMatchObject({ statusCode: 409 });
+  });
+  test("남의 책장에서 꽂을 때 '발견한 곳'은 코드로 찾은 주인과 그 닉네임으로 서버가 정한다", async () => {
+    service.query.maybeSingle
+      .mockResolvedValueOnce({ data: { id: 7 }, error: null }) // 책이 있는지
+      .mockResolvedValueOnce({ data: { user_id: otherId }, error: null }) // 코드 → 주인
+      .mockResolvedValueOnce({ data: { id: otherId }, error: null }) // 주인이 활성 계정인지
+      .mockResolvedValueOnce({ data: { id: 1 }, error: null }); // 그 책장에 이 책이 있는지
+    service.list
+      .mockResolvedValueOnce({ data: [{ id: otherId, name: "책장 주인" }], error: null })
+      .mockResolvedValue({ data: [bookRow], error: null });
+    member.query.single.mockResolvedValue({ data: { ...itemRow, found_from: otherId, found_from_name: "책장 주인" }, error: null });
+    await shelf.addToShelf({ bookId: 7, fromCode: "nwrh-4a2a", found_from_name: "지어낸 이름" }, actor, "t");
+    expect(member.query.insert).toHaveBeenCalledWith({
+      user_id: actor.id,
+      book_id: 7,
+      status: "to_read",
+      found_from: otherId,
+      found_from_name: "책장 주인",
+    });
+  });
+  test("RLS가 막아 0행이 바뀌면 403, 행이 없으면 404로 알린다", async () => {
+    service.query.maybeSingle.mockResolvedValue({ data: { id: 3 }, error: null });
+    member.query.maybeSingle.mockResolvedValue({ data: null, error: null });
+    await expect(shelf.updateShelfItem("3", { status: "done" }, "other-token")).rejects.toMatchObject({ statusCode: 403 });
+    await expect(shelf.removeShelfItem("3", "other-token")).rejects.toMatchObject({ statusCode: 403 });
+    service.query.maybeSingle.mockResolvedValue({ data: null, error: null });
+    await expect(shelf.updateShelfItem("99", { status: "done" }, "t")).rejects.toMatchObject({ statusCode: 404 });
+    await expect(shelf.updateShelfItem("3", { status: "finished" }, "t")).rejects.toMatchObject({ statusCode: 400 });
+    expect(member.query.update).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("책장 코드", () => {
+  test("형식이 다른 코드는 DB에 묻지 않고, 없는 코드와 똑같은 응답(404, 같은 문구)을 준다", async () => {
+    service.client.rpc.mockResolvedValue({ data: null, error: null });
+    const responses = [];
+    for (const code of ["", "ABC", "AAAA-AAA", "NWRH4A1A", "NWRH4AOA", "../../etc", undefined, 12345678, "ZZZZZZZZ"]) {
+      const error = await shelf.getSharedShelf(code).catch((failure) => failure);
+      responses.push([error.statusCode, error.message]);
+    }
+    expect(new Set(responses.map(String)).size).toBe(1);
+    expect(responses[0]).toEqual([404, shelf.SHELF_CODE_MISS]);
+    // 형식이 맞는 마지막 코드 하나만 DB까지 갔다
+    expect(service.client.rpc).toHaveBeenCalledTimes(1);
+    expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_shelf_by_code", { p_code: "ZZZZZZZZ", p_viewer_id: null });
+  });
+  test("코드로 연 책장의 응답에는 주인의 ID가 없고, 남이 놓고 간 추천의 메모는 DB가 준 그대로(없으면 null)다", async () => {
+    service.client.rpc.mockResolvedValue({
+      data: {
+        owner_id: otherId,
+        owner_name: "책장 주인",
+        visibility: "code",
+        follower_count: 2,
+        viewer_follow_id: null,
+        items: [{ id: 1, status: "done", added_at: "", finished_at: "", book: bookRow, review: null, recommended_by_name: null }],
+        recommendations: [{ id: 9, created_at: "", book: bookRow, recommender_name: "추천한 사람", mine: false, memo: null }],
+      },
+      error: null,
+    });
+    const result = await shelf.getSharedShelf(" nwrh-4a2a ", actor);
+    expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_shelf_by_code", { p_code: "NWRH4A2A", p_viewer_id: actor.id });
+    expect(JSON.stringify(result)).not.toContain(otherId);
+    expect(result).toMatchObject({ code: "NWRH4A2A", ownerName: "책장 주인", followerCount: 2, viewer: { isOwner: false, followId: null } });
+    expect(result.recommendations[0]).toMatchObject({ recommenderName: "추천한 사람", memo: null, mine: false });
+  });
+  test("무작위 책장은 본인과 방금 본 책장을 빼고 고르며, 그것뿐이면 다시 보여 주고, 없으면 null이다", async () => {
+    service.client.rpc
+      .mockResolvedValueOnce({ data: null, error: null }) // 방금 본 책장을 빼면 없음
+      .mockResolvedValueOnce({ data: null, error: null }); // 빼지 않아도 없음
+    expect(await shelf.getRandomShelf("NWRH4A2A", actor)).toBeNull();
+    expect(service.client.rpc).toHaveBeenNthCalledWith(1, "chaekdeung_random_shelf_code", {
+      p_exclude_user_id: actor.id,
+      p_exclude_code: "NWRH4A2A",
+      p_min_books: 3,
+    });
+    expect(service.client.rpc).toHaveBeenNthCalledWith(2, "chaekdeung_random_shelf_code", {
+      p_exclude_user_id: actor.id,
+      p_exclude_code: null,
+      p_min_books: 3,
+    });
+  });
+  test("공개 설정은 정해진 두 값만 받고, 검증한 계정의 설정만 바꾼다", async () => {
+    await expect(shelf.setShelfVisibility({ visibility: "everyone" }, actor)).rejects.toMatchObject({ statusCode: 400 });
+    service.client.rpc.mockResolvedValue({ data: "NEWC2222", error: null });
+    expect(await shelf.setShelfVisibility({ visibility: "code", userId: otherId }, actor)).toEqual({ code: "NEWC2222", visibility: "code" });
+    expect(service.client.rpc).toHaveBeenCalledWith("set_chaekdeung_shelf_visibility", { p_user_id: actor.id, p_visibility: "code" });
+  });
+});
+
+describe("감상평과 좋아요", () => {
+  test("글쓴이는 검증한 계정이고, 좋아요 수 같은 관리 값은 입력에서 받지 않는다", async () => {
+    member.query.single.mockResolvedValue({ data: { ...reviewRow, user_id: actor.id }, error: null });
+    await reviews.createReview({ bookId: 7, body: "  좋았다  ", rating: 5, user_id: otherId, like_count: 100 }, actor, "t");
+    expect(member.query.insert).toHaveBeenCalledWith({ user_id: actor.id, book_id: 7, body: "좋았다", rating: 5 });
+  });
+  test.each([
+    ["본문 없음", { bookId: 7 }],
+    ["빈 본문", { bookId: 7, body: "   " }],
+    ["3000자 초과", { bookId: 7, body: "가".repeat(3001) }],
+    ["별점 6", { bookId: 7, body: "감상", rating: 6 }],
+    ["별점 2.5", { bookId: 7, body: "감상", rating: 2.5 }],
+    ["책 번호 없음", { body: "감상" }],
+  ])("잘못된 감상평(%s)은 400으로 거절한다", async (_name, input) => {
+    await expect(reviews.createReview(input, actor, "t")).rejects.toMatchObject({ statusCode: 400 });
+    expect(member.query.insert).not.toHaveBeenCalled();
+  });
+  test("내 책장에 없는 책(외래 키 위반)은 400, 두 번째 감상평은 409로 알린다", async () => {
+    member.query.single.mockResolvedValueOnce({ data: null, error: { code: "23503", message: "fk" } });
+    await expect(reviews.createReview({ bookId: 7, body: "감상" }, actor, "t")).rejects.toMatchObject({ statusCode: 400 });
+    member.query.single.mockResolvedValueOnce({ data: null, error: { code: "23505", message: "dup" } });
+    await expect(reviews.createReview({ bookId: 7, body: "감상" }, actor, "t")).rejects.toMatchObject({ statusCode: 409 });
+  });
+  test("남의 감상평 수정·삭제는 RLS가 0행으로 막고 서버는 403으로 답한다", async () => {
+    service.query.maybeSingle.mockResolvedValue({ data: reviewRow, error: null });
+    member.query.maybeSingle.mockResolvedValue({ data: null, error: null });
+    await expect(reviews.updateReview("5", { body: "남의 글 고치기" }, "t")).rejects.toMatchObject({ statusCode: 403 });
+    await expect(reviews.deleteReview("5", "t")).rejects.toMatchObject({ statusCode: 403 });
+    expect(member.query.update).toHaveBeenCalledWith({ body: "남의 글 고치기" });
+  });
+  test("자기 감상평에는 좋아요를 누를 수 없고, 이미 누른 좋아요는 그대로 성공으로 본다", async () => {
+    service.query.maybeSingle.mockResolvedValue({ data: { ...reviewRow, user_id: actor.id }, error: null });
+    await expect(reviews.likeReview("5", actor, "t")).rejects.toMatchObject({ statusCode: 403 });
+    expect(member.query.insert).not.toHaveBeenCalled();
+    service.query.maybeSingle.mockResolvedValue({ data: reviewRow, error: null });
+    member.list.mockResolvedValue({ data: null, error: { code: "23505", message: "dup" } });
+    expect(await reviews.likeReview("5", actor, "t")).toEqual({ liked: true, likeCount: 2 });
+    expect(member.query.insert).toHaveBeenCalledWith({ review_id: 5, user_id: actor.id });
+  });
+});
+
+describe("추천(회원 간 승인)", () => {
+  test("메모·상품번호가 잘못되면 책장을 찾기도 전에 거절한다", async () => {
+    for (const input of [{ code: "NWRH4A2A", goodsNo: "1" }, { code: "NWRH4A2A", goodsNo: "1", memo: " " }, { code: "NWRH4A2A", goodsNo: "1", memo: "가".repeat(201) }, { code: "NWRH4A2A", goodsNo: "x", memo: "메모" }])
+      await expect(recommendations.createRecommendation(input, actor)).rejects.toMatchObject({ statusCode: 400 });
+    expect(service.client.from).not.toHaveBeenCalled();
+  });
+  test("자기 책장에는 놓을 수 없고(예스24를 부르기 전에 거절), 추천한 사람은 검증한 계정이다", async () => {
+    service.query.maybeSingle.mockResolvedValueOnce({ data: { user_id: actor.id }, error: null }).mockResolvedValueOnce({ data: { id: actor.id }, error: null });
+    await expect(recommendations.createRecommendation({ code: "NWRH4A2A", goodsNo: "108422348", memo: "메모" }, actor)).rejects.toMatchObject({ statusCode: 400 });
+    expect(yes24.loadBook).not.toHaveBeenCalled();
+    expect(service.client.rpc).not.toHaveBeenCalled();
+
+    service.query.maybeSingle
+      .mockResolvedValueOnce({ data: { user_id: otherId }, error: null })
+      .mockResolvedValueOnce({ data: { id: otherId }, error: null })
+      .mockResolvedValueOnce({ data: bookRow, error: null });
+    service.client.rpc.mockResolvedValue({ data: [], error: null });
+    await recommendations.createRecommendation({ code: "NWRH4A2A", goodsNo: "108422348", memo: "  꼭 읽어 보세요  ", recommender_id: otherId }, actor);
+    expect(service.client.rpc).toHaveBeenCalledWith("create_recommendation", {
+      p_owner_id: otherId,
+      p_recommender_id: actor.id,
+      p_book_id: 7,
+      p_memo: "꼭 읽어 보세요",
+    });
+  });
+  test.each([
+    ["ALREADY_ON_SHELF", 409],
+    ["DUPLICATE_RECOMMENDATION", 409],
+    ["RECOMMENDATION_LIMIT", 409],
+    ["SELF_RECOMMENDATION", 400],
+  ])("DB 함수의 %s 거절은 %p로 알린다", async (message, status) => {
+    service.query.maybeSingle
+      .mockResolvedValueOnce({ data: { user_id: otherId }, error: null })
+      .mockResolvedValueOnce({ data: { id: otherId }, error: null })
+      .mockResolvedValueOnce({ data: bookRow, error: null });
+    service.client.rpc.mockResolvedValue({ data: null, error: { code: "P0001", message } });
+    await expect(recommendations.createRecommendation({ code: "NWRH4A2A", goodsNo: "108422348", memo: "메모" }, actor)).rejects.toMatchObject({ statusCode: status });
+  });
+  test("꽂기·돌려보내기는 검증한 계정 ID로 DB 함수를 한 번 부르고, 주인이 아니면 403이다", async () => {
+    service.client.rpc.mockResolvedValue({ data: [], error: null });
+    await recommendations.decideRecommendation("4", "shelve", actor);
+    expect(service.client.rpc).toHaveBeenCalledTimes(1);
+    expect(service.client.rpc).toHaveBeenCalledWith("decide_recommendation", { p_recommendation_id: 4, p_owner_id: actor.id, p_action: "shelve" });
+    service.client.rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "NOT_SHELF_OWNER" } });
+    await expect(recommendations.decideRecommendation("4", "return", actor)).rejects.toMatchObject({ statusCode: 403 });
+    service.client.rpc.mockResolvedValue({ data: null, error: { code: "P0001", message: "RECOMMENDATION_NOT_PENDING" } });
+    await expect(recommendations.decideRecommendation("4", "shelve", actor)).rejects.toMatchObject({ statusCode: 409 });
+  });
+  test("추천 거두기·메모 수정이 RLS에 막히면 403이다", async () => {
+    service.query.maybeSingle.mockResolvedValue({ data: { id: 4 }, error: null });
+    member.query.maybeSingle.mockResolvedValue({ data: null, error: null });
+    await expect(recommendations.deleteRecommendation("4", "t")).rejects.toMatchObject({ statusCode: 403 });
+    await expect(recommendations.updateMemo("4", { memo: "고친 메모" }, "t")).rejects.toMatchObject({ statusCode: 403 });
+    await expect(recommendations.updateMemo("4", { memo: "" }, "t")).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+describe("팔로우", () => {
+  test("자기 책장은 팔로우할 수 없고, 팔로우하는 사람은 검증한 계정이다", async () => {
+    service.query.maybeSingle.mockResolvedValueOnce({ data: { user_id: actor.id }, error: null }).mockResolvedValueOnce({ data: { id: actor.id }, error: null });
+    await expect(follows.follow({ code: "NWRH4A2A" }, actor, "t")).rejects.toMatchObject({ statusCode: 400 });
+    service.query.maybeSingle.mockResolvedValueOnce({ data: { user_id: otherId }, error: null }).mockResolvedValueOnce({ data: { id: otherId }, error: null });
+    member.query.single.mockResolvedValue({ data: { id: 12 }, error: null });
+    expect(await follows.follow({ code: "NWRH4A2A", follower_id: otherId }, actor, "t")).toEqual({ followId: 12 });
+    expect(member.query.insert).toHaveBeenCalledWith({ follower_id: actor.id, owner_id: otherId });
+  });
+  test("없는 코드로는 팔로우할 수 없다(코드 조회와 같은 404)", async () => {
+    service.query.maybeSingle.mockResolvedValue({ data: null, error: null });
+    await expect(follows.follow({ code: "ZZZZZZZZ" }, actor, "t")).rejects.toMatchObject({ statusCode: 404, message: shelf.SHELF_CODE_MISS });
+    await expect(follows.follow({ code: "bad" }, actor, "t")).rejects.toMatchObject({ statusCode: 404, message: shelf.SHELF_CODE_MISS });
+  });
+});
+
+describe("책등 사진 제보(관리자 승인)", () => {
+  const solid = (width: number, height: number) => Buffer.from(encode({ data: Buffer.alloc(width * height * 4, 120), width, height }, 80).data);
+  const submission = { id: 2, book_id: 7, submitter_id: actor.id, image_path: "7/0b6f1f4e-2a57-4c1d-9b1e-5d0d6c3c1a2b.jpg", width_px: 60, height_px: 600, status: "pending", reject_reason: "", reviewed_by: null, reviewed_at: null, created_at: "", updated_at: "" };
+  const admin = { ...actor, id: otherId, userType: "admin" as const };
+
+  test.each([
+    ["문자열", "not a buffer", 415],
+    ["빈 파일", Buffer.alloc(0), 415],
+    ["그림이 아닌 내용", Buffer.from("<script>alert(1)</script>"), 415],
+    ["5MB 초과", Buffer.alloc(5 * 1024 * 1024 + 1), 413],
+    ["가로로 넓은 사진", solid(400, 300), 400],
+    ["너무 작은 사진", solid(20, 200), 400],
+  ])("%s은(는) 저장하기 전에 거절한다", async (_name, body, status) => {
+    await expect(spines.createSubmission("7", body, actor, "t")).rejects.toMatchObject({ statusCode: status });
+    expect(storage.savePending).not.toHaveBeenCalled();
+  });
+  test("파일 이름은 서버가 정하고, 제보 행은 회원 토큰으로 넣는다", async () => {
+    service.query.maybeSingle.mockResolvedValue({ data: { id: 7, has_spine: false }, error: null });
+    member.query.single.mockResolvedValue({ data: submission, error: null });
+    await spines.createSubmission("7", solid(60, 600), actor, "member-token");
+    const [imagePath, , contentType] = storage.savePending.mock.calls[0];
+    expect(imagePath).toMatch(/^7\/[0-9a-f-]{36}\.jpg$/);
+    expect(contentType).toBe("image/jpeg");
+    expect(getUserSupabase).toHaveBeenCalledWith("member-token");
+    expect(member.query.insert).toHaveBeenCalledWith({ book_id: 7, submitter_id: actor.id, image_path: imagePath, width_px: 60, height_px: 600 });
+  });
+  test("이미 책등 사진이 있는 책은 409, RLS가 막으면 403이고 올려 둔 파일을 지운다", async () => {
+    service.query.maybeSingle.mockResolvedValueOnce({ data: { id: 7, has_spine: true }, error: null });
+    await expect(spines.createSubmission("7", solid(60, 600), actor, "t")).rejects.toMatchObject({ statusCode: 409 });
+    expect(storage.savePending).not.toHaveBeenCalled();
+    service.query.maybeSingle.mockResolvedValueOnce({ data: { id: 7, has_spine: false }, error: null });
+    member.query.single.mockResolvedValue({ data: null, error: { code: "42501", message: "rls" } });
+    await expect(spines.createSubmission("7", solid(60, 600), actor, "t")).rejects.toMatchObject({ statusCode: 403 });
+    expect(storage.removePending).toHaveBeenCalledWith(storage.savePending.mock.calls[0][0]);
+  });
+  test("심사 중인 사진은 제보자와 관리자만 받고, 다른 회원에게는 없는 것처럼 답한다", async () => {
+    service.query.maybeSingle.mockResolvedValue({ data: submission, error: null });
+    storage.readPending.mockResolvedValue(new Uint8Array([1, 2, 3]));
+    await expect(spines.readSubmissionImage("2", { ...actor, id: "33333333-3333-4333-8333-333333333333" })).rejects.toMatchObject({ statusCode: 404 });
+    expect(storage.readPending).not.toHaveBeenCalled();
+    expect(await spines.readSubmissionImage("2", actor)).toMatchObject({ contentType: "image/jpeg" });
+    expect(await spines.readSubmissionImage("2", admin)).toMatchObject({ contentType: "image/jpeg" });
+  });
+  test("승인은 사진을 공개 보관소로 옮긴 뒤 검증한 관리자 ID로 DB 함수를 부르고, 실패하면 옮긴 사진을 지운다", async () => {
+    service.query.maybeSingle.mockResolvedValue({ data: submission, error: null });
+    storage.publish.mockResolvedValue("https://example.supabase.co/storage/v1/object/public/spines/" + submission.image_path);
+    service.client.rpc.mockResolvedValue({ data: [{ ...bookRow, has_spine: true }], error: null });
+    expect(await spines.approveSubmission("2", admin)).toMatchObject({ id: 7, hasSpine: true });
+    expect(service.client.rpc).toHaveBeenCalledWith("approve_spine_submission", {
+      p_submission_id: 2,
+      p_reviewer_id: admin.id,
+      p_spine_url: "https://example.supabase.co/storage/v1/object/public/spines/" + submission.image_path,
+    });
+    expect(storage.unpublish).not.toHaveBeenCalled();
+    service.client.rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "REVIEWER_NOT_ADMIN" } });
+    await expect(spines.approveSubmission("2", actor)).rejects.toMatchObject({ statusCode: 403 });
+    expect(storage.unpublish).toHaveBeenCalledWith(submission.image_path);
+  });
+  test("상태 수정으로 승인을 우회할 수 없고, 이미 처리된 제보는 반려할 수 없다", async () => {
+    await expect(spines.rejectSubmission("2", { status: "approved" }, admin)).rejects.toMatchObject({ statusCode: 400 });
+    expect(service.query.update).not.toHaveBeenCalled();
+    service.query.maybeSingle.mockResolvedValueOnce({ data: null, error: null }).mockResolvedValueOnce({ data: submission, error: null });
+    await expect(spines.rejectSubmission("2", { status: "rejected", reason: "책등이 아님" }, admin)).rejects.toMatchObject({ statusCode: 409 });
+    expect(service.query.update).toHaveBeenCalledWith(expect.objectContaining({ status: "rejected", reject_reason: "책등이 아님", reviewed_by: admin.id }));
+  });
+});
+
+describe("책 목록과 회원", () => {
+  test("책 목록의 검색어에서 필터 문법 기호를 빼고 글자만 남긴다", async () => {
+    await books.listBooks({ q: "한강),id.gt.0,or(title.ilike.*" });
+    expect(service.query.or).toHaveBeenCalledWith("title.ilike.*한강 id gt 0 or title ilike*,author.ilike.*한강 id gt 0 or title ilike*");
+    await expect(books.listBooks({ limit: "1000" })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(books.listBooks({ sort: "id;drop" })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(books.listBooks({ offset: "-1" })).rejects.toMatchObject({ statusCode: 400 });
+  });
+  test("책 정보 수정은 정해진 항목만 회원 토큰으로 보내고, 관리자가 아니면(0행) 403이다", async () => {
+    service.query.maybeSingle.mockResolvedValue({ data: { id: 7 }, error: null });
+    member.query.maybeSingle.mockResolvedValue({ data: null, error: null });
+    await expect(books.updateBook("7", { title: "새 제목", cover_url: "https://evil.example/x.png", has_spine: true }, "t")).rejects.toMatchObject({ statusCode: 403 });
+    expect(member.query.update).toHaveBeenCalledWith({ title: "새 제목" });
+    await expect(books.updateBook("7", { color: "red" }, "t")).rejects.toMatchObject({ statusCode: 400 });
+    await expect(books.deleteBook("7", "t")).rejects.toMatchObject({ statusCode: 403 });
+  });
+  test("프로필 수정으로 역할·정지 여부·공개 설정을 바꿀 수 없다", async () => {
+    member.query.maybeSingle.mockResolvedValue({ data: { id: actor.id, name: "새 이름", user_type: "user", is_active: true }, error: null });
+    await users.updateProfile(actor.id, { name: "새 이름", userType: "admin", user_type: "admin", is_active: false, shelf_visibility: "code" }, "t");
+    expect(member.query.update).toHaveBeenCalledWith({ name: "새 이름" });
+    await expect(users.updateProfile(actor.id, { userType: "admin" }, "t")).rejects.toMatchObject({ statusCode: 400 });
+  });
+  test("역할·정지 변경은 정해진 값만 받고, 마지막 관리자 보호는 409로 알린다", async () => {
+    await expect(users.changeUserType(actor.id, { userType: "owner" })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(users.setUserActive(actor.id, { isActive: "no" })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(users.setUserActive("not-a-uuid", { isActive: false })).rejects.toMatchObject({ statusCode: 400 });
+    service.client.rpc.mockResolvedValue({ data: null, error: { code: "P0001", message: "LAST_ADMIN" } });
+    await expect(users.setUserActive(actor.id, { isActive: false })).rejects.toMatchObject({ statusCode: 409 });
+    await expect(users.changeUserType(actor.id, { userType: "user" })).rejects.toMatchObject({ statusCode: 409 });
+  });
+});

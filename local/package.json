@@ -1,0 +1,15 @@
+{
+  "name": "chaekdeung-local",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Docker 없이 로컬에서 Supabase 자리를 대신하는 개발용 묶음 (PostgreSQL + PostgREST + 이메일 로그인 대역)",
+  "scripts": {
+    "start": "node start.mjs",
+    "reset": "node start.mjs --reset"
+  },
+  "dependencies": {
+    "embedded-postgres": "17.12.0-beta.19",
+    "pg": "^8.13.1"
+  }
+}

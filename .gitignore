@@ -1,6 +1,20 @@
 node_modules
+dist
+coverage
+.DS_Store
+*.log
+
+# 비밀값·로컬 설정은 커밋하지 않습니다
 .env
 .env.*
 !.env.example
-dist
-.DS_Store
+
+# 로컬 개발용 DB 데이터와 내려받은 실행 파일
+local/.data
+local/.bin
+
+# 배포 도구가 만드는 폴더
+.vercel
+
+# 로컬 개발에서 올린 책등 사진
+server/.uploads

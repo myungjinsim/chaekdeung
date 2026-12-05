@@ -1,0 +1,78 @@
+import React, { useEffect } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useForm } from "react-hook-form";
+import { toast } from "react-toastify";
+import { useAuth } from "../contexts/AuthContext";
+import SocialLoginButtons from "../components/SocialLoginButtons";
+import { Button, ErrorText, Field, Input, Narrow, SectionTitle } from "../components/ui";
+
+export default function LoginPage() {
+  const { login, isAuthenticated, authError } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [params] = useSearchParams();
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm();
+  const target = location.state?.from?.pathname ?? "/my";
+
+  useEffect(() => {
+    if (isAuthenticated) navigate(target, { replace: true });
+  }, [isAuthenticated, navigate, target]);
+  useEffect(() => {
+    const message = params.get("error");
+    if (message) toast.error(message);
+  }, [params]);
+
+  const submit = async (values) => {
+    const result = await login(values);
+    if (!result.success) toast.error(loginMessage(result.message));
+  };
+
+  return (
+    <Narrow>
+      <SectionTitle as="h1" style={{ margin: "24px 0 28px" }}>
+        로그인
+      </SectionTitle>
+      <form onSubmit={handleSubmit(submit)} style={{ display: "grid", gap: 20 }} noValidate>
+        <Field>
+          이메일
+          <Input
+            type="email"
+            autoComplete="email"
+            aria-invalid={Boolean(errors.email)}
+            {...register("email", { required: "이메일을 입력하세요." })}
+          />
+          {errors.email && <ErrorText>{errors.email.message}</ErrorText>}
+        </Field>
+        <Field>
+          비밀번호
+          <Input
+            type="password"
+            autoComplete="current-password"
+            aria-invalid={Boolean(errors.password)}
+            {...register("password", { required: "비밀번호를 입력하세요." })}
+          />
+          {errors.password && <ErrorText>{errors.password.message}</ErrorText>}
+        </Field>
+        {authError && <ErrorText role="alert">{authError}</ErrorText>}
+        <Button type="submit" $solid disabled={isSubmitting}>
+          {isSubmitting ? "로그인 중..." : "로그인"}
+        </Button>
+      </form>
+      <SocialLoginButtons />
+      <p style={{ marginTop: 24, fontSize: 14 }}>
+        처음이신가요? <Link to="/register">회원가입</Link>
+      </p>
+    </Narrow>
+  );
+}
+
+// Supabase Auth의 영어 안내를 한국어로 바꿉니다.
+function loginMessage(message) {
+  if (/invalid login credentials/i.test(message)) return "이메일 또는 비밀번호가 맞지 않습니다.";
+  if (/email not confirmed/i.test(message)) return "가입 확인 메일의 링크를 먼저 눌러 주세요.";
+  return message;
+}

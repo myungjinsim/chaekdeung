@@ -1,3 +1,172 @@
 # 책등
 
-책장 모양 독서 기록 웹사이트 (실전웹사이트개발 기말 프로젝트)
+취향이 맞는 서점의 서가를 구경하다 모르던 책을 만나는 경험을 온라인으로 옮긴 서비스입니다.
+남의 책장을 책등으로 구경하다가 "나도 읽어 봐야겠다" 싶은 책을 뽑아 보고, 내 책장에 꽂습니다.
+내 책장에서는 안 읽은 책이 회색 판에 제목만 적힌 채 꽂혀 있다가, 다 읽으면 실제 책등 사진(없으면 책의 색)이 아래에서부터 차오릅니다.
+
+아주대학교 "실전웹사이트개발" 기말 프로젝트입니다.
+
+![내 책장](docs/screenshots/shelf-desktop.png)
+
+## 할 수 있는 일
+
+- **책장 구경**: 첫 화면에 공개 책장 가운데 하나가 무작위로 뜹니다. 책등에 마우스를 올리면 책이 살짝 올라오고, 잠깐 머물면 그 자리에서 표지와 정보가 펼쳐집니다. 책장 코드(8자)로 특정 사람의 책장을 열 수도 있습니다(`/shelf/<코드>`).
+- **내 책장에 꽂기**: 남의 책장에서 본 책을 '읽을 책'으로 꽂습니다. 어느 책장에서 발견했는지 남습니다. 직접 꽂을 때는 예스24에서 책을 찾아 꽂습니다.
+- **독서 기록**: 읽을 책 / 읽는 중 / 다 읽음. 다 읽으면 색이 차오릅니다. 책 상세에서 감상평을 쓰고, 다른 사람의 감상평에 좋아요를 누릅니다.
+- **인기 TOP**: 가장 많이 꽂힌 책, 좋아요 많은 감상평.
+- **팔로우**: 마음에 드는 책장을 팔로우하고 한 화면에 모아 봅니다.
+- **책 추천**: 남의 책장 옆에 책과 메모를 놓고 갑니다. 책장 주인이 메모를 읽고 꽂을지 돌려보낼지 정합니다.
+- **책등 사진 제보**: 예스24에 책등 사진이 없는 책은 회원이 직접 찍어 올리고, 관리자가 승인하면 모든 책장에 그 사진으로 보입니다.
+- **관리자**: 책등 제보 승인·반려, 감상평·추천 메모·책 정보 관리, 회원 역할 변경과 계정 정지.
+
+## 기술 스택
+
+수업 실습(푸드맵, 8주차)과 같은 도구와 구조를 씁니다.
+
+| | |
+| --- | --- |
+| 화면 | React 19 + Vite (JavaScript), react-router-dom, @tanstack/react-query, axios, react-hook-form, @emotion, @supabase/supabase-js |
+| 서버 | Node.js + Express 5 + TypeScript, `routes → controllers → services → models`, @supabase/supabase-js |
+| DB·로그인 | Supabase (PostgreSQL, RLS, Auth: 이메일 · Google · 네이버) |
+| 테스트 | jest + supertest, PGlite(실제 PostgreSQL에 SQL 실행), node:test |
+| 배포 | Vercel(화면) + Render(서버) |
+
+```
+client/     화면 (Vercel에 배포)
+server/     API 서버 (Render에 배포)
+supabase/   schema.sql(표·함수·RLS) · seed.sql(책 목록) · rls-verify.sql(권한 검증)
+local/      Docker 없이 로컬에서 Supabase 자리를 대신하는 개발용 묶음
+docs/       설계.md · 보안.md · 스크린샷 · 디자인 참고
+```
+
+## 로컬에서 실행하기
+
+Node.js 22 이상이 필요합니다. 터미널 세 개에서 차례로 실행합니다.
+
+```bash
+# 1) 로컬 DB 묶음 (포트 54321). 처음 실행하면 PostgREST를 내려받고 server/.env, client/.env.local을 만듭니다.
+cd local && npm install && npm start
+
+# 2) API 서버 (포트 3000)
+cd server && npm install && npm run dev
+
+# 3) 화면 (포트 5173) → http://localhost:5173
+cd client && npm install && npm run dev
+```
+
+예시 회원 7명과 책장을 넣으려면(처음 한 번):
+
+```bash
+cd server && npm run demo:seed     # 로그인 정보는 server/.env.demo-accounts.local 에 저장됩니다(커밋 제외)
+```
+
+- 로컬 DB는 임베디드 PostgreSQL 17 + 실제 PostgREST + 이메일 로그인 대역(`local/auth.mjs`)입니다. 시작할 때마다 `supabase/schema.sql`과 `seed.sql`을 다시 적용합니다. 데이터를 지우고 새로 시작하려면 `cd local && npm run reset`.
+- Docker가 있다면 Supabase CLI(`supabase start`)로 띄우고 `server/.env`, `client/.env.local`에 그 주소와 키를 넣어도 됩니다.
+- 로컬에서는 이메일 로그인만 됩니다. Google·네이버 버튼은 실제 Supabase 프로젝트에 연결해야 켜집니다.
+- 로컬에는 Supabase Storage가 없어 책등 사진을 `server/.uploads`에 저장합니다(`STORAGE_DRIVER=local`).
+
+## 테스트
+
+```bash
+cd server && npm test            # jest 214건 + PGlite SQL 38건
+cd server && npm run verify:flow # 띄워 둔 서버에 실제 요청 60건 (예스24 검색 포함)
+cd client && npm test            # 화면 계산 15건
+cd client && npm run lint
+```
+
+| 무엇을 | 어디서 |
+| --- | --- |
+| 표의 제약, RLS 정책(비회원·회원·관리자), 두 승인 트랜잭션(전체 반영·실패 시 전체 취소), 책장 코드 | `server/tests/schema.postgres.ts` |
+| 서비스의 입력 검증과 권한 처리(403/404/409) | `server/tests/services.test.ts` |
+| 주소별 권한(401/403), 요청 횟수 제한, 업로드 크기 제한 | `server/tests/api.test.ts` |
+| 예스24 검색·상세 읽기(실제 페이지 조각), 책등 사진 판별, 고정 주소 | `server/tests/yes24.test.ts` |
+| Supabase SQL Editor에서 직접 돌려 보는 권한 검증(21항목) | `supabase/rls-verify.sql` |
+
+## 수업 필수 항목이 구현된 곳
+
+| 실습 | 항목 | 구현 위치 |
+| --- | --- | --- |
+| 5주차 | 목록 | 내 책장 `client/src/pages/MyShelfPage.jsx`, 책 둘러보기 `BooksPage.jsx` · `GET /api/shelf`, `GET /api/books` |
+| | 필터 | 읽을 책·읽는 중·다 읽음(`MyShelfPage.jsx`, `GET /api/shelf?status=`), 제목·저자·정렬(`BooksPage.jsx`, `GET /api/books?q=&sort=`) |
+| | 상세 | 책 상세 + 감상평 `client/src/pages/BookPage.jsx` · `GET /api/books/:id`, `GET /api/reviews?bookId=` |
+| | 좋아요 | 감상평 좋아요 `BookPage.jsx` · `POST/DELETE /api/reviews/:id/like` · `review_likes` 표 |
+| | 인기 TOP | `client/src/components/Tops.jsx`, `PopularPage.jsx` · `GET /api/books/popular`, `GET /api/reviews/popular` |
+| 6주차 | Express 계층 구조 | `server/src/{routes,controllers,services,models}` |
+| | 테스트 | `server/tests/*` (jest + supertest + PGlite) |
+| | 배포 | `render.yaml`, `client/vercel.json`, 아래 "배포" |
+| 7주차 | Supabase 표와 시드 | `supabase/schema.sql`(표 9개), `supabase/seed.sql`(책 38권), `server/scripts/seed-demo.ts`(예시 회원) |
+| 8주차 | 로그인 세 가지 | 이메일·Google·네이버(OIDC): `client/src/services/authApi.js`, `SocialLoginButtons.jsx`, `AuthCallbackHandler.jsx`, `server/src/middleware/auth.middleware.ts`, `server/scripts/setup-naver-oidc.ts` |
+| | 권한 세 단계 | `docs/설계.md`의 권한 표 · `auth.middleware.ts`(`isAuthenticated`, `requireAdmin`) · `client/src/components/{ProtectedRoute,AdminRoute}.jsx` |
+| | RLS | `supabase/schema.sql` 4절(모든 표) · 회원 요청을 요청자 토큰으로 보내는 `getUserSupabase` |
+| | 제출 → 관리자 승인 트랜잭션 | 책등 사진 제보: `approve_spine_submission`(schema.sql 3절) · `server/src/services/spineSubmissions.service.ts` · 관리 화면 `AdminPage.jsx`의 '책등 제보' 탭 |
+| | (회원 간 승인) | 책 추천 → 주인이 꽂기: `decide_recommendation` · `recommendations.service.ts` · `client/src/components/RecommendPile.jsx` |
+
+설계 이유는 [docs/설계.md](docs/설계.md), 위험과 막은 방법은 [docs/보안.md](docs/보안.md)에 있습니다.
+
+## 배포
+
+순서: Supabase → Render(서버) → Vercel(화면) → 로그인 공급자.
+
+### 1. Supabase
+
+1. 새 프로젝트를 만들고 SQL Editor에서 `supabase/schema.sql`, 이어서 `supabase/seed.sql`을 실행합니다.
+2. `supabase/rls-verify.sql`을 실행해 `pass` 열이 모두 `true`인지 확인합니다(검사 데이터는 남지 않습니다).
+3. Authentication → Sign In / Providers → Email에서 **Confirm email을 끕니다**(따로 메일 서버를 붙이지 않으면 확인 메일이 가입자에게 가지 않습니다).
+4. Authentication → URL Configuration: Site URL은 Vercel 주소, Redirect URLs에 `https://<vercel-주소>/auth/callback`과 `http://localhost:5173/auth/callback`을 넣습니다.
+5. Storage에 `spine-submissions`(비공개), `spines`(공개) 버킷이 생겼는지 확인합니다(schema.sql이 만듭니다).
+
+### 2. Render (서버)
+
+저장소를 연결해 `render.yaml`(Blueprint)로 만들거나, 직접 만들 때는 아래 값을 씁니다.
+
+| 항목 | 값 |
+| --- | --- |
+| Root Directory | `server` |
+| Build Command | `npm ci --include=dev && npm run build` |
+| Start Command | `npm start` |
+| Health Check Path | `/health` |
+
+| 환경 변수 | 값 |
+| --- | --- |
+| `SUPABASE_URL` | Supabase 프로젝트 주소 |
+| `SUPABASE_SECRET_KEY` | Secret key (서버 전용) |
+| `SUPABASE_PUBLISHABLE_KEY` | Publishable key |
+| `CLIENT_URL` | Vercel 주소 (예: `https://chaekdeung.vercel.app`) |
+| `STORAGE_DRIVER` | `supabase` |
+| `NODE_ENV` | `production` |
+
+첫 관리자는 가입한 뒤 서버 폴더에서 `npm run change-user-type -- <이메일> admin`으로 지정합니다(`.env`에 위 Supabase 값 필요). 예시 회원이 필요하면 같은 방식으로 `npm run demo:seed`를 실행합니다.
+
+### 3. Vercel (화면)
+
+| 항목 | 값 |
+| --- | --- |
+| Root Directory | `client` |
+| Framework | Vite (`client/vercel.json`에 설정되어 있음) |
+
+| 환경 변수 | 값 |
+| --- | --- |
+| `VITE_API_BASE_URL` | Render 주소 |
+| `VITE_SUPABASE_URL` | Supabase 프로젝트 주소 |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Publishable key |
+
+### 4. Google · 네이버 로그인
+
+- **Google**: Google Cloud에서 웹 OAuth 클라이언트를 만들고 리디렉션 URI에 `https://<project-ref>.supabase.co/auth/v1/callback`을 넣습니다. 만든 Client ID·Secret을 Supabase → Providers → Google에 등록합니다.
+- **네이버**: NAVER Developers에서 앱을 만들고 Callback URL에 위와 같은 Supabase 주소를 넣습니다. 서버 `.env`에 `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`을 넣고 `npm run auth:setup-naver`를 실행하면 Supabase에 네이버 OIDC 공급자(`custom:naver`)가 등록됩니다.
+- 등록되면 로그인 화면의 버튼이 자동으로 켜집니다(서버가 `GET /api/auth/providers`로 상태를 알려 줍니다).
+
+## 책 정보 출처
+
+책 정보와 표지·책등 이미지는 예스24(yes24.com)의 것이며, 서버가 검색어와 상품번호로만 요청합니다. 과제 시연 범위를 넘어 공개 서비스로 운영하려면 예스24의 이용 조건을 확인해야 합니다.
+`supabase/seed.sql`은 `cd server && npm run seed:build`로 다시 만들 수 있습니다.
+
+## 폰트
+
+| 쓰는 곳 | 폰트 | 저작권 |
+| --- | --- | --- |
+| 제목(로고, 화면 제목, 책 제목) | RIDI바탕 (`client/public/fonts/RIDIBatang.otf`) | RIDIBatang © RIDI & Sandoll |
+| 책등 위 글자 | 부크크고딕 Bold (`client/public/fonts/BookkGothic_Bold.ttf`) | Bookk Gothic © Bookk |
+| 버튼·본문 | Noto Sans KR (`@fontsource/noto-sans-kr` 패키지) | SIL Open Font License 1.1 |
+
+폰트 파일은 받은 그대로(수정·서브셋·형식 변환 없이) 싣고, 외부 폰트 CDN은 쓰지 않습니다.
