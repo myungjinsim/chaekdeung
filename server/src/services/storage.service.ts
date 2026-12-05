@@ -18,7 +18,7 @@ export interface SpineStorage {
   unpublish(imagePath: string): Promise<void>;
 }
 
-export const PENDING_BUCKET = "spine-submissions";
+const PENDING_BUCKET = "spine-submissions";
 export const PUBLIC_BUCKET = "spines";
 // 경로는 서버가 만든 "<책 번호>/<UUID>.<확장자>"만 허용합니다(../ 같은 경로 조작 차단).
 const IMAGE_PATH = /^\d+\/[0-9a-f-]{36}\.(jpg|png|webp)$/;

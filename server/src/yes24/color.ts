@@ -1,6 +1,6 @@
-// 책등 색을 정하는 도구입니다.
+import { decode } from "jpeg-js";
+// 책의 대표색을 정하는 도구입니다(책등 사진이 없을 때의 "만든 책등"과 눕힌 추천 책의 색).
 //   - 책등 사진이 있는 책: 사진에서 가장 넓은 색을 그대로 씁니다(검정·흰색 책등도 그대로).
-//     사진을 끄고 볼 때의 색이 실제 책과 어긋나지 않게 하기 위해서입니다.
 //   - 책등 사진이 없는 책: 표지에서 가장 눈에 띄는 색을 고르고, 표지가 무채색이면 정해 둔 색 가운데 하나를 씁니다.
 
 // 표지가 흰색·회색뿐인 책에 쓰는 색. "다 읽음"이 무채색으로 보이지 않게 모두 채도가 있습니다.
@@ -93,4 +93,19 @@ export function dominantColor(pixels: Uint8Array, width: number, height: number)
     if (!best || score > best.score) best = { score, bucket };
   }
   return best ? average(best.bucket) : null;
+}
+
+// JPEG 그림 한 장에서 색을 뽑습니다. 그림을 풀 수 없으면 null.
+export function colorOfJpeg(bytes: Uint8Array, pick: typeof dominantColor): string | null {
+  try {
+    const decoded = decode(bytes, {
+      useTArray: true,
+      formatAsRGBA: true,
+      maxResolutionInMP: 6,
+      maxMemoryUsageInMB: 96,
+    });
+    return pick(decoded.data, decoded.width, decoded.height);
+  } catch {
+    return null;
+  }
 }

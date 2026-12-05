@@ -1,8 +1,5 @@
 import asyncHandler from "../utils/asyncHandler";
 import * as service from "../services/users.service";
-export const profile = asyncHandler(async (req, res) => {
-  res.json({ success: true, data: { user: req.auth } });
-});
 export const updateProfile = asyncHandler(async (req, res) => {
   res.json({
     success: true,

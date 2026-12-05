@@ -12,7 +12,7 @@ import {
   searchBooks,
   slowDownYes24,
   type Yes24SearchItem,
-} from "../src/services/yes24.service";
+} from "../src/yes24";
 import type { BookInsert } from "../src/types/database.types";
 import { MEMBERS, queryOf } from "./demo-plan";
 

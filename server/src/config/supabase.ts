@@ -48,6 +48,12 @@ export function getUserSupabase(accessToken: string): SupabaseClient<Database> {
   });
 }
 
+// 질의 결과에서 데이터를 꺼냅니다. 오류면 사용자에게 보일 응답으로 바꿔 던집니다.
+export function dataOf<T>(result: { data: T; error: { code?: string; message: string } | null }): T {
+  if (result.error) throwDatabaseError(result.error);
+  return result.data;
+}
+
 export function throwDatabaseError(error: {
   code?: string;
   message: string;

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { encode } from "jpeg-js";
-import * as yes24 from "../src/services/yes24.service";
+import * as yes24 from "../src/yes24";
 
 const fixture = (name: string) => readFileSync(path.join(__dirname, "fixtures", name), "utf8");
 const searchHtml = fixture("yes24-search.html");

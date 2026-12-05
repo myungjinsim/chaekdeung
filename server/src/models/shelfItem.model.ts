@@ -1,4 +1,7 @@
-import type { ReviewRow, ShelfItemRow, ShelfStatus } from "../types/database.types";
+import { dataOf, getSupabase, getUserSupabase } from "../config/supabase";
+import type { ReviewRow, ShelfItemInsert, ShelfItemRow, ShelfStatus } from "../types/database.types";
+
+// shelf_items 표: 책장에 꽂은 책. 화면에 보내는 모양(ShelfItem)과 DB 질의를 함께 둡니다.
 import type Book from "./book.model";
 
 export type ShelfReview = {
@@ -52,4 +55,50 @@ export default class ShelfItem {
     this.review = review;
     this.recommendedBy = recommendedBy;
   }
+}
+
+// ── DB 질의 ──────────────────────────────────────────────────────────────────
+// 내 책장의 꽂은 책들. 요청자의 토큰으로 읽고, "내 책장"이므로 user_id 조건을 함께 겁니다.
+export async function findShelfItemsOf(accessToken: string, userId: string, status?: ShelfStatus) {
+  let request = getUserSupabase(accessToken).from("shelf_items").select("*").eq("user_id", userId);
+  if (status !== undefined) request = request.eq("status", status);
+  return dataOf(await request.order("added_at").order("id")) ?? [];
+}
+// 꽂기. 꽂는 사람이 요청자와 다르면 RLS가 거절합니다. 이미 꽂힌 책(23505)은 서비스가 안내하도록 결과를 그대로 돌려줍니다.
+export function insertShelfItemAs(accessToken: string, item: ShelfItemInsert) {
+  return getUserSupabase(accessToken).from("shelf_items").insert(item).select("*").single();
+}
+export async function shelfItemExists(id: number) {
+  return Boolean(dataOf(await getSupabase().from("shelf_items").select("id").eq("id", id).maybeSingle()));
+}
+// 그 책장에 그 책이 꽂혀 있는지
+export async function isOnShelf(ownerId: string, bookId: number) {
+  return Boolean(
+    dataOf(await getSupabase().from("shelf_items").select("id").eq("user_id", ownerId).eq("book_id", bookId).maybeSingle()),
+  );
+}
+// 수정·삭제는 요청자의 토큰으로 보냅니다. 본인 것이 아니면 RLS가 막아 0행(null/false)이 됩니다.
+export async function updateShelfItemStatusAs(accessToken: string, id: number, status: ShelfStatus) {
+  return dataOf(
+    await getUserSupabase(accessToken).from("shelf_items").update({ status }).eq("id", id).select("*").maybeSingle(),
+  );
+}
+export async function deleteShelfItemAs(accessToken: string, id: number) {
+  return Boolean(
+    dataOf(await getUserSupabase(accessToken).from("shelf_items").delete().eq("id", id).select("id").maybeSingle()),
+  );
+}
+// 남의 책장 보기: DB 함수가 책·감상평·팔로워 수·놓여 있는 추천을 한 번에 돌려줍니다. 없는 책장이면 null.
+export async function findShelfView(ownerId: string, viewerId: string | null) {
+  return dataOf(await getSupabase().rpc("chaekdeung_shelf_view", { p_owner_id: ownerId, p_viewer_id: viewerId }));
+}
+// 무작위 책장 한 개의 주인. 조건에 맞는 책장이 없으면 null.
+export async function findRandomShelfOwner(options: { viewerId: string | null; excludeOwnerId: string | null; minBooks: number }) {
+  return dataOf(
+    await getSupabase().rpc("chaekdeung_random_shelf", {
+      p_exclude_user_id: options.viewerId,
+      p_exclude_owner_id: options.excludeOwnerId,
+      p_min_books: options.minBooks,
+    }),
+  );
 }

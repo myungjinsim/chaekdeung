@@ -3,7 +3,8 @@ import cors from "cors";
 import createAuthRouter from "./routes/auth.routes";
 import usersRouter from "./routes/users.routes";
 import createBooksRouter from "./routes/books.routes";
-import { createShelfRouter, createSharedShelfRouter } from "./routes/shelf.routes";
+import createShelfRouter from "./routes/shelf.routes";
+import createShelvesRouter from "./routes/shelves.routes";
 import createReviewsRouter from "./routes/reviews.routes";
 import followsRouter from "./routes/follows.routes";
 import createRecommendationsRouter from "./routes/recommendations.routes";
@@ -54,7 +55,7 @@ export default function createApp(): Express {
   app.use("/api/users", usersRouter);
   app.use("/api/books", createBooksRouter());
   app.use("/api/shelf", createShelfRouter());
-  app.use("/api/shelves", createSharedShelfRouter());
+  app.use("/api/shelves", createShelvesRouter());
   app.use("/api/reviews", createReviewsRouter());
   app.use("/api/follows", followsRouter);
   app.use("/api/recommendations", createRecommendationsRouter());

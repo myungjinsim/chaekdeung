@@ -4,6 +4,7 @@ jest.mock("../src/config/supabase", () => ({
 }));
 jest.mock("../src/services/books.service");
 jest.mock("../src/services/shelf.service");
+jest.mock("../src/services/shelves.service");
 jest.mock("../src/services/reviews.service");
 jest.mock("../src/services/follows.service");
 jest.mock("../src/services/recommendations.service");
@@ -16,6 +17,7 @@ import * as books from "../src/services/books.service";
 import * as recommendations from "../src/services/recommendations.service";
 import * as reviews from "../src/services/reviews.service";
 import * as shelf from "../src/services/shelf.service";
+import * as shelves from "../src/services/shelves.service";
 import * as spines from "../src/services/spineSubmissions.service";
 import * as users from "../src/services/users.service";
 import type { ProfileRow } from "../src/types/database.types";
@@ -160,11 +162,11 @@ test("회원의 쓰기 요청은 요청 본문의 ID가 아니라 검증한 계�
 test("남의 책장은 비회원에게 그대로, 로그인한 회원에게는 '보는 사람'과 함께 전달된다", async () => {
   const owner = "22222222-2222-4222-8222-222222222222";
   await request(app).get(`/api/shelves/${owner}`);
-  expect(shelf.getSharedShelf).toHaveBeenLastCalledWith(owner, undefined);
+  expect(shelves.getSharedShelf).toHaveBeenLastCalledWith(owner, undefined);
   await request(app).get(`/api/shelves/${owner}`).set("Authorization", "Bearer member-token");
-  expect(shelf.getSharedShelf).toHaveBeenLastCalledWith(owner, expect.objectContaining({ id: profile.id }));
+  expect(shelves.getSharedShelf).toHaveBeenLastCalledWith(owner, expect.objectContaining({ id: profile.id }));
   await request(app).get(`/api/shelves/random?exclude=${owner}`);
-  expect(shelf.getRandomShelf).toHaveBeenLastCalledWith(owner, undefined);
+  expect(shelves.getRandomShelf).toHaveBeenLastCalledWith(owner, undefined);
   // 토큰을 보냈는데 유효하지 않으면 비회원으로 넘기지 않고 401로 알린다
   client.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { status: 401, message: "bad jwt" } });
   expect((await request(app).get(`/api/shelves/${owner}`).set("Authorization", "Bearer forged")).status).toBe(401);

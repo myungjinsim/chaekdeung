@@ -3,8 +3,8 @@ jest.mock("../src/config/supabase", () => ({
   getSupabase: jest.fn(),
   getUserSupabase: jest.fn(),
 }));
-jest.mock("../src/services/yes24.service", () => ({
-  ...jest.requireActual("../src/services/yes24.service"),
+jest.mock("../src/yes24", () => ({
+  ...jest.requireActual("../src/yes24"),
   loadBook: jest.fn(),
   searchBooks: jest.fn(),
 }));
@@ -19,10 +19,11 @@ import * as follows from "../src/services/follows.service";
 import * as recommendations from "../src/services/recommendations.service";
 import * as reviews from "../src/services/reviews.service";
 import * as shelf from "../src/services/shelf.service";
+import * as shelves from "../src/services/shelves.service";
 import * as spines from "../src/services/spineSubmissions.service";
 import { getSpineStorage } from "../src/services/storage.service";
 import * as users from "../src/services/users.service";
-import * as yes24 from "../src/services/yes24.service";
+import * as yes24 from "../src/yes24";
 import type { AppUser } from "../src/types/auth.types";
 
 // supabase-js의 이어 쓰는 질의(from().select().eq()...)를 흉내 냅니다.
@@ -185,10 +186,10 @@ describe("남의 책장", () => {
   test("주소가 회원 ID 모양이 아니면 DB에 묻지 않고 404, 없는 회원·정지된 회원도 같은 404다", async () => {
     service.client.rpc.mockResolvedValue({ data: null, error: null });
     for (const address of ["", "abc", "../../etc", "1 or 1=1", undefined, 12345, "22222222-2222-4222-8222-22222222222"]) {
-      await expect(shelf.getSharedShelf(address)).rejects.toMatchObject({ statusCode: 404, message: shelf.SHELF_NOT_FOUND });
+      await expect(shelves.getSharedShelf(address)).rejects.toMatchObject({ statusCode: 404, message: shelves.SHELF_NOT_FOUND });
     }
     expect(service.client.rpc).not.toHaveBeenCalled();
-    await expect(shelf.getSharedShelf(otherId)).rejects.toMatchObject({ statusCode: 404, message: shelf.SHELF_NOT_FOUND });
+    await expect(shelves.getSharedShelf(otherId)).rejects.toMatchObject({ statusCode: 404, message: shelves.SHELF_NOT_FOUND });
     expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_shelf_view", { p_owner_id: otherId, p_viewer_id: null });
   });
   test("책장 응답에는 주인의 ID와 닉네임만 있고, 남이 놓고 간 추천의 메모는 DB가 준 그대로(없으면 null)다", async () => {
@@ -203,7 +204,7 @@ describe("남의 책장", () => {
       },
       error: null,
     });
-    const result = await shelf.getSharedShelf(otherId, actor);
+    const result = await shelves.getSharedShelf(otherId, actor);
     expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_shelf_view", { p_owner_id: otherId, p_viewer_id: actor.id });
     expect(result).toMatchObject({ ownerId: otherId, ownerName: "책장 주인", followerCount: 2, viewer: { isOwner: false, followId: 9 } });
     expect(result.recommendations[0]).toMatchObject({ recommenderName: "추천한 사람", memo: null, mine: false });
@@ -213,7 +214,7 @@ describe("남의 책장", () => {
     service.client.rpc
       .mockResolvedValueOnce({ data: null, error: null }) // 방금 본 책장을 빼면 없음
       .mockResolvedValueOnce({ data: null, error: null }); // 빼지 않아도 없음
-    expect(await shelf.getRandomShelf(otherId, actor)).toBeNull();
+    expect(await shelves.getRandomShelf(otherId, actor)).toBeNull();
     expect(service.client.rpc).toHaveBeenNthCalledWith(1, "chaekdeung_random_shelf", {
       p_exclude_user_id: actor.id,
       p_exclude_owner_id: otherId,
@@ -226,7 +227,7 @@ describe("남의 책장", () => {
     });
     // 방금 본 책장으로 이상한 값이 와도 무시한다
     service.client.rpc.mockResolvedValue({ data: null, error: null });
-    await shelf.getRandomShelf("'; drop table books; --");
+    await shelves.getRandomShelf("'; drop table books; --");
     expect(service.client.rpc).toHaveBeenLastCalledWith("chaekdeung_random_shelf", {
       p_exclude_user_id: null,
       p_exclude_owner_id: null,
@@ -342,8 +343,8 @@ describe("팔로우", () => {
   });
   test("없는 회원·정지된 회원의 책장은 팔로우할 수 없다(404)", async () => {
     service.query.maybeSingle.mockResolvedValue({ data: null, error: null });
-    await expect(follows.follow({ ownerId: otherId }, actor, "t")).rejects.toMatchObject({ statusCode: 404, message: shelf.SHELF_NOT_FOUND });
-    await expect(follows.follow({ ownerId: "bad" }, actor, "t")).rejects.toMatchObject({ statusCode: 404, message: shelf.SHELF_NOT_FOUND });
+    await expect(follows.follow({ ownerId: otherId }, actor, "t")).rejects.toMatchObject({ statusCode: 404, message: shelves.SHELF_NOT_FOUND });
+    await expect(follows.follow({ ownerId: "bad" }, actor, "t")).rejects.toMatchObject({ statusCode: 404, message: shelves.SHELF_NOT_FOUND });
     expect(member.query.insert).not.toHaveBeenCalled();
   });
 });

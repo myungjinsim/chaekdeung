@@ -4,7 +4,7 @@ import { deflateSync } from "node:zlib";
 import { encode } from "jpeg-js";
 import { rateLimit } from "../src/middleware/rateLimit.middleware";
 import errorHandler from "../src/middleware/error.middleware";
-import { PALETTE, dominantColor, fallbackColor, spineColor } from "../src/utils/color";
+import { PALETTE, dominantColor, fallbackColor, spineColor } from "../src/yes24/color";
 import { sniffImage } from "../src/utils/image";
 import { jpegSize } from "../src/utils/jpeg";
 import TtlCache from "../src/utils/ttlCache";
