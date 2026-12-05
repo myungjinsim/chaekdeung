@@ -102,6 +102,14 @@ describe("책장", () => {
     expect(member.query.insert).toHaveBeenCalledWith({ user_id: actor.id, book_id: 7, status: "to_read" });
     expect(item).toMatchObject({ id: 3, status: "to_read", book: { id: 7, title: "채식주의자" } });
   });
+  test("꽂을 때 상태를 고를 수 있고(다 읽은 책으로), 정해진 세 가지가 아니면 400이다", async () => {
+    service.query.maybeSingle.mockResolvedValue({ data: { id: 7 }, error: null });
+    member.query.single.mockResolvedValue({ data: { ...itemRow, status: "done" }, error: null });
+    service.list.mockResolvedValue({ data: [bookRow], error: null });
+    await shelf.addToShelf({ bookId: 7, status: "done" }, actor, "t");
+    expect(member.query.insert).toHaveBeenCalledWith({ user_id: actor.id, book_id: 7, status: "done" });
+    await expect(shelf.addToShelf({ bookId: 7, status: "finished" }, actor, "t")).rejects.toMatchObject({ statusCode: 400 });
+  });
   test("처음 꽂는 책은 서버가 예스24에서 읽은 값으로만 공용 목록에 넣는다(화면이 보낸 제목은 쓰지 않음)", async () => {
     service.query.maybeSingle.mockResolvedValue({ data: null, error: null });
     jest.mocked(yes24.loadBook).mockResolvedValue({ yes24_goods_no: 108422348, title: "채식주의자", color: "#537aba" });

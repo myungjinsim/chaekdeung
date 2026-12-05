@@ -1,51 +1,73 @@
-// supabase/seed.sql(공용 책 목록 시드)을 예스24의 실제 응답으로 다시 만드는 개발용 명령입니다.
+// 예시 책장에 쓸 책 정보를 예스24에서 받아 고정하는 개발용 명령입니다.
 //   npm run seed:build
-// 아래 검색어마다 첫 번째 결과를 가져오고, 책등 사진이 없는 책 몇 권(상품번호 지정)을 더합니다.
-import { writeFileSync } from "node:fs";
+// demo-plan.ts의 검색어마다 책 한 권을 골라(책등 사진이 있는 판본 우선) 서버의 꽂기 흐름과 같은
+// loadBook()으로 상품번호·쪽수·판형·책등 유무·대표색을 받습니다.
+// 결과는 supabase/seed-books.json에 쌓여 다음 실행 때 다시 묻지 않고, supabase/seed.sql(책 목록)도 여기서 만듭니다.
+// 예스24에 부담을 주지 않도록 모든 요청 사이를 1.1초 이상 띄웁니다.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { loadBook, searchBooks } from "../src/services/yes24.service";
+import {
+  loadBook,
+  probeSpine,
+  searchBooks,
+  slowDownYes24,
+  type Yes24SearchItem,
+} from "../src/services/yes24.service";
 import type { BookInsert } from "../src/types/database.types";
+import { MEMBERS, queryOf } from "./demo-plan";
 
-const QUERIES = [
-  "소년이 온다", "작별하지 않는다", "채식주의자 한강", "모순 양귀자", "불편한 편의점",
-  "아몬드 손원평", "데미안 민음사", "코스모스 칼 세이건", "사피엔스", "어린 왕자 열린책들", "이처럼 사소한 것들",
-  "구의 증명", "스토너", "싯다르타 민음사", "1984 민음사", "달러구트 꿈 백화점", "급류 정대건",
-  "총 균 쇠", "이기적 유전자", "참을 수 없는 존재의 가벼움", "노르웨이의 숲", "호밀밭의 파수꾼", "변신 카프카 민음사",
-  "밝은 밤 최은영", "쇼코의 미소", "지구 끝의 온실", "우리가 빛의 속도로 갈 수 없다면", "천 개의 파랑", "피프티 피플",
-  "여행의 이유 김영하", "아무튼, 술", "숨결이 바람 될 때", "침묵의 봄", "자기만의 방 민음사",
-];
-// 책등 사진이 없던 책(2026-12 확인). 책등 사진 제보 흐름을 시연하는 데 씁니다.
-const WITHOUT_SPINE = [136354860, 66987540, 104208239, 109343921, 129105612, 123664861];
+type SeedBooks = {
+  queries: Record<string, number | null>;
+  books: Record<string, BookInsert>;
+};
+const ROOT = path.join(__dirname, "..", "..", "supabase");
+const FILE = path.join(ROOT, "seed-books.json");
+const seed: SeedBooks = existsSync(FILE)
+  ? JSON.parse(readFileSync(FILE, "utf8"))
+  : { queries: {}, books: {} };
+const save = () => writeFileSync(FILE, JSON.stringify(seed, null, 1) + "\n");
+
+// 여러 권 묶음이나 책이 아닌 판은 고르지 않습니다.
+const NOT_A_SINGLE_BOOK =
+  /세트|전\s?\d+권|박스|합본|큰글자|오디오|eBook|워크북|필사| \+ /i;
+const baseTitle = (title: string) =>
+  title
+    .replace(/\s*[(:\[].*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+const firstAuthor = (author: string) =>
+  author
+    .split(/[,/]/)[0]
+    .replace(/\s*(저|글|지음|글그림)$/, "")
+    .trim();
+
+// 검색 결과에서 한 권 고르기: 맨 위 결과를 기준으로, 같은 책의 다른 판본 가운데 책등 사진이 있는 것을 먼저 고릅니다.
+async function choose(results: Yes24SearchItem[]): Promise<number | null> {
+  const singles = results.filter((item) => !NOT_A_SINGLE_BOOK.test(item.title));
+  const first = singles[0];
+  if (!first) return null;
+  const sameBook = singles
+    .filter(
+      (item) =>
+        baseTitle(item.title) === baseTitle(first.title) &&
+        firstAuthor(item.author) === firstAuthor(first.author),
+    )
+    .slice(0, 3);
+  for (const item of sameBook) {
+    const known = seed.books[String(item.goodsNo)];
+    if (known ? known.has_spine : (await probeSpine(item.goodsNo)).hasSpine)
+      return item.goodsNo;
+  }
+  return first.goodsNo;
+}
 
 const text = (value: string) => `'${value.replace(/'/g, "''")}'`;
-const num = (value: number | null | undefined) => (value === null || value === undefined ? "null" : String(value));
+const num = (value: number | null | undefined) =>
+  value === null || value === undefined ? "null" : String(value);
 
-async function main() {
-  const books = new Map<number, BookInsert>();
-  for (const query of QUERIES) {
-    try {
-      const first = (await searchBooks(query))[0];
-      if (!first) throw new Error("검색 결과 없음");
-      if (!books.has(first.goodsNo)) books.set(first.goodsNo, await loadBook(first.goodsNo));
-      console.log(`✔ ${query} → ${books.get(first.goodsNo)!.title}`);
-    } catch (error) {
-      console.warn(`✘ ${query}: ${(error as Error).message}`);
-    }
-  }
-  let withoutSpine = 0;
-  for (const goodsNo of WITHOUT_SPINE) {
-    if (withoutSpine >= 4) break;
-    try {
-      const book = await loadBook(goodsNo);
-      if (book.has_spine || /세트/.test(book.title)) continue;
-      books.set(goodsNo, book);
-      withoutSpine += 1;
-      console.log(`✔ (책등 사진 없음) ${book.title}`);
-    } catch (error) {
-      console.warn(`✘ ${goodsNo}: ${(error as Error).message}`);
-    }
-  }
-  const rows = [...books.values()].map(
+function writeSql(goodsNos: number[]) {
+  const books = goodsNos.map((goodsNo) => seed.books[String(goodsNo)]);
+  const rows = books.map(
     (book) =>
       `(${[
         num(book.yes24_goods_no),
@@ -65,9 +87,11 @@ async function main() {
         text(book.color ?? "#8a8f98"),
       ].join(", ")})`,
   );
-  const spineless = [...books.values()].filter((book) => !book.has_spine).length;
-  const sql = `-- 공용 책 목록 시드입니다. schema.sql을 실행한 뒤 실행합니다.
--- 예스24의 실제 응답으로 만든 값입니다(npm run seed:build로 다시 만들 수 있음).
+  const spineless = books.filter((book) => !book.has_spine).length;
+  writeFileSync(
+    path.join(ROOT, "seed.sql"),
+    `-- 공용 책 목록 시드입니다. schema.sql을 실행한 뒤 실행합니다.
+-- 예스24의 실제 응답으로 만든 값입니다(server에서 npm run seed:build, 원본은 seed-books.json).
 -- ${rows.length}권 가운데 ${spineless}권은 예스24에 책등 사진이 없는 책입니다.
 -- 이미 있는 책(같은 상품번호)은 건너뛰므로 여러 번 실행해도 안전합니다.
 -- 예시 회원과 그들의 책장·감상평은 SQL이 아니라 서버의 npm run demo:seed 명령으로 만듭니다
@@ -78,10 +102,62 @@ insert into public.books(yes24_goods_no, title, author, publisher, published_on,
 ${rows.join(",\n")}
 on conflict (yes24_goods_no) do nothing;
 commit;
-`;
-  const target = path.join(__dirname, "..", "..", "supabase", "seed.sql");
-  writeFileSync(target, sql);
-  console.log(`\n${target} 에 ${rows.length}권을 썼습니다. (책등 사진 없음 ${spineless}권)`);
+`,
+  );
+  console.log(
+    `\nseed.sql 에 ${rows.length}권을 썼습니다. (책등 사진 없음 ${spineless}권)`,
+  );
+}
+
+async function main() {
+  slowDownYes24(1100);
+  const entries = [
+    ...new Set(MEMBERS.flatMap((member) => member.books.map(queryOf))),
+  ];
+  let fetched = 0;
+  for (const entry of entries) {
+    try {
+      let goodsNo: number | null;
+      if (entry.startsWith("#")) goodsNo = Number(entry.slice(1));
+      else if (entry in seed.queries) goodsNo = seed.queries[entry];
+      else {
+        goodsNo = await choose(await searchBooks(entry));
+        seed.queries[entry] = goodsNo;
+        save();
+      }
+      if (goodsNo === null) {
+        console.warn(`✘ ${entry}: 검색 결과 없음`);
+        continue;
+      }
+      if (!seed.books[String(goodsNo)]) {
+        seed.books[String(goodsNo)] = await loadBook(goodsNo);
+        save();
+        fetched += 1;
+        const book = seed.books[String(goodsNo)];
+        console.log(
+          `✔ ${entry} → ${book.title} | ${book.author} | ${book.publisher} | 책등 ${book.has_spine ? "있음" : "없음"}`,
+        );
+      }
+    } catch (error) {
+      console.warn(`✘ ${entry}: ${(error as Error).message}`);
+    }
+  }
+  const used = entries
+    .map((entry) =>
+      entry.startsWith("#") ? Number(entry.slice(1)) : seed.queries[entry],
+    )
+    .filter(
+      (goodsNo): goodsNo is number =>
+        typeof goodsNo === "number" && Boolean(seed.books[String(goodsNo)]),
+    );
+  // 설계도에서 빠진 검색어와 책은 파일에서도 지웁니다.
+  for (const query of Object.keys(seed.queries))
+    if (!entries.includes(query)) delete seed.queries[query];
+  for (const goodsNo of Object.keys(seed.books))
+    if (!used.includes(Number(goodsNo))) delete seed.books[goodsNo];
+  save();
+  writeSql([...new Set(used)]);
+  console.log(`이번에 새로 받은 책 ${fetched}권, 검색어 ${entries.length}개.`);
 }
 main().catch((error) => {
   console.error(error.message);

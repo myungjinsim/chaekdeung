@@ -33,6 +33,8 @@ export type Yes24SearchItem = {
   publisher: string;
   publishedOn: string;
   thumbnailUrl: string;
+  // 책등 사진 주소. 책등 사진이 없는 책은 이 주소에서 대체 그림이 나오므로, 화면이 그림의 모양을 보고 가립니다.
+  spineUrl: string;
 };
 
 export const coverUrl = (goodsNo: number) => `${IMAGE_URL}/${goodsNo}/XL`;
@@ -58,9 +60,16 @@ export function searchQueryField(value: unknown): string {
 // 예스24 페이지 요청은 한 번에 하나씩, 최소 간격을 두고 보냅니다.
 let queue: Promise<unknown> = Promise.resolve();
 let lastRequestAt = 0;
+let gapMs = MIN_GAP_MS;
+let paceImages = false;
+// 시드를 만들 때처럼 한꺼번에 많이 받을 때는 이미지 요청까지 포함해 간격을 넓힙니다.
+export function slowDownYes24(ms: number) {
+  gapMs = Math.max(ms, MIN_GAP_MS);
+  paceImages = true;
+}
 function politely<T>(task: () => Promise<T>): Promise<T> {
   const run = queue.then(async () => {
-    const wait = lastRequestAt + MIN_GAP_MS - Date.now();
+    const wait = lastRequestAt + gapMs - Date.now();
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
     try {
       return await task();
@@ -153,6 +162,7 @@ export function parseSearchHtml(html: string): Yes24SearchItem[] {
       publisher: publisher.slice(0, 200),
       publishedOn,
       thumbnailUrl: thumbnailUrl(goodsNo),
+      spineUrl: spineUrl(goodsNo),
     });
     if (items.length >= SEARCH_LIMIT) break;
   }
@@ -233,7 +243,8 @@ type ImageProbe = { real: boolean; width: number; height: number; bytes: Uint8Ar
 // 예스24는 이미지가 없어도 200과 함께 회색 대체 그림("Noimg")을 줍니다. 그래서 상태 코드만으로는 알 수 없습니다.
 async function probeImage(url: string): Promise<ImageProbe | null> {
   try {
-    const { status, headers, bytes } = await fetchBytes(url, MAX_IMAGE_BYTES);
+    const fetchImage = () => fetchBytes(url, MAX_IMAGE_BYTES);
+    const { status, headers, bytes } = await (paceImages ? politely(fetchImage) : fetchImage());
     const size = jpegSize(bytes);
     if (status !== 200 || !size) return null;
     const placeholder = /noimg/i.test(headers.get("etag") ?? "");
@@ -297,6 +308,8 @@ export async function loadBook(goodsNo: number): Promise<BookInsert> {
 
 // 테스트에서 캐시와 대기열을 비웁니다.
 export function resetYes24State() {
+  gapMs = MIN_GAP_MS;
+  paceImages = false;
   searchCache.clear();
   queue = Promise.resolve();
   lastRequestAt = 0;

@@ -136,7 +136,11 @@ async function main() {
     const likeAgain = await api("POST", `/api/reviews/${review.body.data.id}/like`, tokens.b);
     check("다른 회원이 좋아요를 누르면 1이 되고, 두 번 눌러도 1이다", like.body.data.likeCount === 1 && likeAgain.body.data.likeCount === 1);
     const topReviews = await api("GET", "/api/reviews/popular?limit=50");
-    check("좋아요 많은 감상평 TOP에 나타난다", topReviews.body.data.some((entry: { id: number }) => entry.id === review.body.data.id));
+    // 예시 감상평이 많으면 좋아요 1개로는 50위 안에 못 들 수 있으므로, 순서와 "밀려난 이유"를 함께 봅니다.
+    const ranked = topReviews.body.data as { id: number; likeCount: number }[];
+    const inOrder = ranked.every((entry, index) => index === 0 || ranked[index - 1].likeCount >= entry.likeCount);
+    const listed = ranked.some((entry) => entry.id === review.body.data.id) || (ranked.length === 50 && ranked[49].likeCount >= 1);
+    check("좋아요 많은 감상평 TOP은 좋아요가 많은 순서이고, 좋아요를 받은 감상평이 들어간다", inOrder && listed, `${ranked.length}편, 1위 좋아요 ${ranked[0]?.likeCount}`);
     const topBooks = await api("GET", "/api/books/popular?limit=50");
     check("가장 많이 꽂힌 책 TOP에 나타난다", topBooks.body.data.some((entry: { id: number }) => entry.id === bookId));
     const detail = await api("GET", `/api/books/${bookId}`);

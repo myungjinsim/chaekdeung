@@ -170,6 +170,26 @@ test("다 읽은 날은 DB가 정하고, 회원은 그 열과 소유자 열을 �
   await db.query("update public.shelf_items set status='reading' where id=$1", [id]);
   assert.equal((await rowsOf<{ finished_at: string | null }>("select finished_at from public.shelf_items where id=$1", [id]))[0].finished_at, null);
 });
+test("다 읽은 책으로 꽂으면 다 읽은 날이 지금으로 들어가고, 지난 날짜는 서버 열쇠로만 정할 수 있다", async () => {
+  await actAs(memberA);
+  const [item] = await rowsOf<{ finished_at: string | null }>(
+    "insert into public.shelf_items(book_id, status) values ($1, 'done') returning finished_at",
+    [bookId],
+  );
+  assert.ok(item.finished_at);
+  // 회원은 다 읽은 날 열에 값을 넣을 권한이 없다.
+  await assert.rejects(
+    db.query("insert into public.shelf_items(book_id, status, finished_at) values ($1, 'done', '2000-01-01')", [bookId]),
+    { code: "42501" },
+  );
+  await asService();
+  await db.query("delete from public.shelf_items");
+  const [seeded] = await rowsOf<{ year: number }>(
+    "insert into public.shelf_items(user_id, book_id, status, finished_at) values ($1, $2, 'done', '2025-03-01') returning extract(year from finished_at)::int as year",
+    [memberA, bookId],
+  );
+  assert.equal(seeded.year, 2025);
+});
 test("남의 책장에서 발견해 꽂은 책은 발견한 곳이 남고, 그 주인이 탈퇴해도 책과 기록이 그대로다", async () => {
   await shelve(memberA);
   await actAs(memberB);

@@ -192,7 +192,11 @@ create or replace function public.chaekdeung_shelf_item_dates() returns trigger
 language plpgsql set search_path='' as $$
 begin
   if new.status = 'done' then
-    if tg_op = 'INSERT' or old.status is distinct from 'done' then
+    if tg_op = 'INSERT' then
+      -- 회원은 이 열에 값을 넣을 권한이 없어 항상 지금 시각이 됩니다.
+      -- 예시 데이터처럼 서버 열쇠로 넣을 때만 지난 날짜를 정해 줄 수 있습니다.
+      new.finished_at = coalesce(new.finished_at, now());
+    elsif old.status is distinct from 'done' then
       new.finished_at = now();
     else
       new.finished_at = old.finished_at;

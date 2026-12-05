@@ -34,6 +34,7 @@ describe("검색 결과 읽기", () => {
       publisher: "창비",
       publishedOn: "2022-03",
       thumbnailUrl: "https://image.yes24.com/goods/108422348/L",
+      spineUrl: "https://image.yes24.com/goods/108422348/SIDE/XL",
     });
     // 저자가 여러 명이면 "정보 더 보기" 펼침 영역은 빼고 읽는다
     expect(items[3].author).toMatch(/저 외 \d+명$/);
