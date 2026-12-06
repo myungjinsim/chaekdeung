@@ -7,13 +7,33 @@ import { followAPI, messageOf, recommendationAPI } from "../services/api";
 import Shelf from "./shelf/Shelf";
 import BookSearch, { SpineThumb } from "./BookSearch";
 import useMyShelf from "../utils/useMyShelf";
+import styled from "@emotion/styled";
+import theme from "../styles/theme";
 import { Button, Drawer, Fill, Head, Label, Muted, Stack, Stats, TextButton, Textarea } from "./ui";
+
+// 휴대폰 첫 화면에서 선반 아래에 두는 안내: 짧은 줄 하나와 "위로 올리면 다음 책장"
+const FeedHint = styled.p`
+  flex: none;
+  height: ${theme.layout.feedHint}px;
+  text-align: center;
+  font-size: ${theme.size.hint}px;
+  line-height: 1.2;
+  color: var(--muted);
+  &::before {
+    content: "";
+    display: block;
+    width: 16px;
+    margin: 0 auto 6px;
+    border-top: 1px solid var(--muted);
+  }
+`;
 
 // 남의 책장 한 개를 보여 주는 화면 조각입니다. 읽기 전용이고, 회원은 팔로우하거나 책을 추천하고 갈 수 있습니다.
 //   variant="home"  : 첫 화면의 무작위 책장 — 주 버튼은 '다른 책장 →'(onNext)
 //   variant="visit" : /shelf/<회원 ID> — 주 버튼은 '책 추천하고 가기'
 //   tools : 버튼 줄 앞에 둘 것(첫 화면의 '책장 찾기' 칸)
-export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy = false, onChanged, rightNote = "", tools = null }) {
+//   feed  : 휴대폰 첫 화면(위로 올리면 다음 책장) — 버튼은 [팔로우] [책 추천하기]뿐이고, '다른 책장 →'은 없습니다.
+export default function ShelfView({ shelf, variant = "visit", feed = false, onNext, nextBusy = false, onChanged, rightNote = "", tools = null }) {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -67,22 +87,37 @@ export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy =
     onError: (error) => toast.error(messageOf(error)),
   });
 
-  const recommendButton = !isOwner && (isAuthenticated || variant === "visit") && (
+  const recommendButton = !isOwner && (isAuthenticated || variant === "visit" || feed) && (
     <Button
       type="button"
       $primary={variant === "visit"}
       onClick={() => (isAuthenticated ? setRecommending(true) : toLogin())}
     >
-      책 추천하고 가기
+      {feed ? "책 추천하기" : "책 추천하고 가기"}
     </Button>
+  );
+  // 휴대폰에서는 큰 숫자 통계 대신 한 줄로 줄여 보여 줍니다.
+  const brief = (
+    <>
+      꽂은 책 {shelf.items.length} · 다 읽음 {done}
+      {!feed && ` · 팔로워 ${shelf.followerCount}`}
+      {overlap > 0 && ` · 나와 겹치는 책 ${overlap}`}
+      {shelf.quoteCount > 0 && (
+        <>
+          {" · "}
+          <Link to={`/shelf/${shelf.ownerId}/quotes`}>문장 {shelf.quoteCount} →</Link>
+        </>
+      )}
+    </>
   );
   const memoId = `memo-${shelf.ownerId}`;
 
   return (
     <>
       <Head
-        label={variant === "home" ? "지금 보는 책장" : isOwner ? "내 책장 · 다른 사람에게 보이는 모습" : "다른 사람의 책장 · 읽기 전용"}
+        label={feed ? "오늘 만난 책장" : variant === "home" ? "지금 보는 책장" : isOwner ? "내 책장 · 다른 사람에게 보이는 모습" : "다른 사람의 책장 · 읽기 전용"}
         title={`${shelf.ownerName}의 책장`}
+        brief={brief}
         stats={
           <Stats
             items={[
@@ -105,6 +140,7 @@ export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy =
             ) : (
               <Button
                 type="button"
+                $primary={feed && !shelf.viewer.followId}
                 disabled={follow.isPending}
                 aria-pressed={Boolean(shelf.viewer.followId)}
                 onClick={() => (isAuthenticated ? follow.mutate() : toLogin())}
@@ -113,7 +149,7 @@ export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy =
               </Button>
             )}
             {recommendButton}
-            {variant === "home" && (
+            {variant === "home" && !feed && (
               <Button type="button" $primary disabled={nextBusy} aria-busy={nextBusy} onClick={onNext}>
                 {nextBusy ? "고르는 중..." : "다른 책장 →"}
               </Button>
@@ -121,7 +157,7 @@ export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy =
           </>
         }
       />
-      <Fill style={{ minHeight: 24 }} />
+      <Fill style={{ minHeight: feed ? 12 : 24 }} />
       <Shelf
         items={shelf.items}
         mode="view"
@@ -137,9 +173,10 @@ export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy =
           busy: withdraw.isPending,
           onWithdraw: (item) => window.confirm("이 추천을 거둘까요?") && withdraw.mutate(item),
         }}
-        note="책등에 마우스를 올리면 책이 뽑힙니다"
+        note={feed ? "옆으로 넘기면 나머지 책 · 책등을 누르면 뽑아 봅니다" : "책등에 마우스를 올리면 책이 뽑힙니다"}
         rightNote={rightNote}
       />
+      {feed && <FeedHint>위로 올리면 다음 책장</FeedHint>}
 
       {recommending && (
         <Drawer label={`${shelf.ownerName}의 책장에`} title="책 추천하고 가기" onClose={closeRecommend}>

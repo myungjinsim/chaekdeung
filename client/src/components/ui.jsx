@@ -124,20 +124,44 @@ const HeadPart = styled.div`
   ${mobile} {
     order: ${(props) => props.$order};
     margin-top: ${(props) => props.$gap ?? 0}px;
+    /* 휴대폰용 한 줄(brief)이 있으면 큰 숫자 통계는 숨깁니다. */
+    &[data-wide-only="true"] {
+      display: none;
+    }
   }
 `;
-export function Head({ label, title, stats = null, actions = null, children = null }) {
+// 휴대폰에서 통계 대신 보여 주는 한 줄("꽂은 책 19 · 다 읽음 11"). 넓은 화면에서는 보이지 않습니다.
+const HeadBrief = styled.p`
+  display: none;
+  ${mobile} {
+    display: block;
+    order: 1;
+    margin-top: 6px;
+    font-size: ${size.label}px;
+    line-height: 1.5;
+    color: var(--muted);
+    a:hover {
+      color: var(--ink);
+    }
+    [data-accent="true"] {
+      color: var(--accent);
+    }
+  }
+`;
+// brief를 주면 휴대폰에서는 통계(stats) 자리에 그 한 줄만 보입니다.
+export function Head({ label, title, stats = null, brief = null, actions = null, children = null }) {
   return (
     <HeadWrap>
       <HeadMain>
         {label && <Label style={{ marginBottom: 8 }}>{label}</Label>}
         <Title>{title}</Title>
+        {brief && <HeadBrief>{brief}</HeadBrief>}
         {children && <HeadPart $order={2}>{children}</HeadPart>}
       </HeadMain>
       {(stats || actions) && (
         <HeadSide>
           {stats && (
-            <HeadPart $order={1} $gap={12}>
+            <HeadPart $order={1} $gap={12} data-wide-only={brief ? "true" : undefined}>
               {stats}
             </HeadPart>
           )}

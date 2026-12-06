@@ -21,7 +21,11 @@ export function useSmallShelfSize() {
   const height = Math.min(Math.max(Math.floor((viewport - 438) / 2), 150), Math.round(S.maxMm * S.pxPerMm * S.smallScale) + 8);
   return { height, scale: (height - 8) / S.maxMm };
 }
+// 휴대폰에서는 책등이 화면 높이의 절반쯤만 차지하고, 화면이 낮으면 머리·안내·아래 탭의 자리(mobileReserve)를 먼저 남깁니다.
+const phoneScale = (height) => Math.max(Math.min(S.pxPerMm, Math.min(height * S.heightRatioMobile, height - S.mobileReserve) / S.maxMm), 1.1);
+const isPhone = () => window.innerWidth <= theme.layout.mobile;
 // ratio: 가장 큰 책등이 화면 높이에서 차지할 수 있는 몫(책장은 0.58, 책 한 권만 보는 화면은 조금 작게).
 export default function useShelfScale(ratio = S.heightRatio) {
-  return scaleFor(useViewportHeight(), ratio);
+  const height = useViewportHeight();
+  return ratio === S.heightRatio && isPhone() ? phoneScale(height) : scaleFor(height, ratio);
 }

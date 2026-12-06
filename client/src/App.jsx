@@ -28,6 +28,7 @@ import AccountPage from "./pages/AccountPage";
 import AdminPage from "./pages/admin/AdminPage";
 import WelcomePage from "./pages/WelcomePage";
 import SpineSubmitPage from "./pages/SpineSubmitPage";
+import { usePhone } from "./utils/useMedia";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, retry: 1, refetchOnWindowFocus: false } },
@@ -36,12 +37,14 @@ const queryClient = new QueryClient({
 // 로그인·회원가입·책장 만들기 화면은 로고만 있는 머리를 스스로 그리고, 나머지 화면에는 메뉴와 아래 표기를 둡니다.
 function Chrome({ children }) {
   const { pathname } = useLocation();
+  // 휴대폰 첫 화면은 책장 하나가 화면 하나를 채우고 위아래로 넘겨 보므로, 아래 표기를 두지 않습니다(다른 화면에는 그대로 있습니다).
+  const feed = usePhone() && pathname === "/";
   if (["/login", "/register", "/welcome"].includes(pathname)) return children;
   return (
     <>
       <Header />
       {children}
-      <Footer />
+      {!feed && <Footer />}
     </>
   );
 }

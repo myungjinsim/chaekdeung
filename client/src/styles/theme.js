@@ -32,6 +32,7 @@ export const theme = {
     text: 14,
     small: 13,
     label: 12,
+    hint: 11, // 휴대폰 첫 화면의 "위로 올리면 다음 책장"
   },
   // 옮겨 적은 문장(인용문)의 글자 크기와 줄 높이, 입력 칸의 치수
   quote: {
@@ -51,10 +52,14 @@ export const theme = {
     line: 2, // 선반 선의 굵기
     drawer: 520,
     mobile: 640, // 이 폭 이하를 휴대폰 화면으로 봅니다
+    tabbar: 0, // 휴대폰 화면 아래에 고정된 탭의 높이
+    feedHint: 30, // 휴대폰 첫 화면에서 안내 줄 아래 "위로 올리면 다음 책장"이 놓이는 높이
   },
   shelf: {
     pxPerMm: 2.3, // 책등 높이 = 실제 책 높이(mm) × 이 값
     heightRatio: 0.58, // 가장 큰 책등이 화면 높이에서 차지할 수 있는 몫
+    heightRatioMobile: 0.49, // 휴대폰에서는 화면 높이의 절반쯤
+    mobileReserve: 420, // 휴대폰에서 책등 말고 필요한 높이(위 메뉴, 책장 이름과 버튼, 안내 줄, 아래 탭)
     detailHeightRatio: 0.55, // 책 상세·책등 제보 화면에서 책 한 권이 차지할 수 있는 몫
     minMm: 178, // 이보다 작은 책도 이 높이로 세웁니다
     maxMm: 225,

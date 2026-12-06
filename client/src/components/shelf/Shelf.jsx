@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import styled from "@emotion/styled";
 import theme from "../../styles/theme";
 import { pulledWidth, spineLayout } from "../../utils/spine";
+import useMedia, { PHONE_QUERY } from "../../utils/useMedia";
 import useShelfScale from "../../utils/useShelfScale";
 import { Ghosts, Muted, Strip } from "../ui";
 import BookSlot from "./BookSlot";
@@ -20,7 +21,6 @@ import useReorder from "./useReorder";
 const { shelf: S, motion: M, layout: L } = theme;
 const HEADROOM = S.lift + 14; // 책이 올라올 자리
 const DOT_ZONE = 20; // 선반 선 아래, 겹치는 책 점이 찍히는 자리
-const mobileQuery = `(max-width: ${L.mobile}px)`;
 
 const Rail = styled.div`
   overflow-x: auto;
@@ -29,6 +29,8 @@ const Rail = styled.div`
   margin-bottom: -${DOT_ZONE}px;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+  /* 손가락으로는 좌우(같은 책장의 책 넘기기)와 상하(휴대폰 첫 화면의 다음 책장)만 받습니다. */
+  touch-action: pan-x pan-y;
   &::-webkit-scrollbar {
     display: none;
   }
@@ -55,16 +57,6 @@ const Float = styled.div`
   }
 `;
 
-function useMedia(query) {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const update = () => setMatches(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, [query]);
-  return matches;
-}
 const keyOf = (item) => String(item.key ?? item.id);
 
 export default function Shelf({
@@ -96,7 +88,7 @@ export default function Shelf({
   rightNote = "",
 }) {
   const scale = useShelfScale();
-  const isMobile = useMedia(mobileQuery);
+  const isMobile = useMedia(PHONE_QUERY);
   const reduceMotion = useMedia("(prefers-reduced-motion: reduce)");
   const openMs = reduceMotion ? 0 : M.open;
   const side = isMobile ? L.sideMobile : L.side;

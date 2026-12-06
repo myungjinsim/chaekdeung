@@ -37,10 +37,12 @@ const styles = css`
     --font-ui: ${font.ui};
     --side: ${layout.side}px;
     --ease: ${motion.ease};
+    --tabbar: 0px;
   }
   @media (max-width: ${layout.mobile}px) {
     :root {
       --side: ${layout.sideMobile}px;
+      --tabbar: ${layout.tabbar}px;
     }
   }
   *,
