@@ -148,8 +148,8 @@ export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy =
                 onShelf.has(item.goodsNo) ? (
                   <Muted>이미 꽂힌 책</Muted>
                 ) : (
-                  <Button type="button" onClick={() => setPicked(item)} aria-label={`${item.title} 추천하기`}>
-                    이 책 추천하기
+                  <Button type="button" onClick={() => setPicked(item)} aria-label={`${item.title} 고르기`}>
+                    이 책 고르기
                   </Button>
                 )
               }

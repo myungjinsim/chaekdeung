@@ -44,6 +44,7 @@ export const theme = {
   shelf: {
     pxPerMm: 2.3, // 책등 높이 = 실제 책 높이(mm) × 이 값
     heightRatio: 0.58, // 가장 큰 책등이 화면 높이에서 차지할 수 있는 몫
+    detailHeightRatio: 0.55, // 책 상세·책등 제보 화면에서 책 한 권이 차지할 수 있는 몫
     minMm: 178, // 이보다 작은 책도 이 높이로 세웁니다
     maxMm: 225,
     smallScale: 0.455, // 팔로우한 책장의 작은 선반

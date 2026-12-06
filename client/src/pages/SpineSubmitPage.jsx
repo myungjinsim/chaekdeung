@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import { bookAPI, messageOf, shelfAPI, spineAPI } from "../services/api";
 import theme from "../styles/theme";
-import BookVisual from "../components/BookVisual";
+import BookVisual, { Beside, Standing } from "../components/BookVisual";
 import {
   Actions,
   Baseline,
@@ -19,6 +19,7 @@ import {
   Row,
   Rows,
   Screen,
+  Strip,
   TextButton,
   Title,
   mobile,
@@ -27,23 +28,31 @@ import { metaLine } from "../utils/spine";
 
 // 책등 사진 제보: 예스24에 책등 사진이 없는 책을 꽂아 둔 회원이 직접 찍은 사진을 올립니다.
 // 관리자가 승인하면 모든 사람의 책장에서 이 책이 실제 책등으로 바뀝니다.
-// 왼쪽: 책 이름과 선반 선 위에 선 책. 오른쪽: 사진 올리기.
+// 왼쪽: 책 이름과, 그 바로 아래 선반 선 위에 선 책. 오른쪽: 사진 올리기(책 이름과 같은 윗선에서 시작).
+// 책 상세와 같이 선반 선을 화면 아래에 고정하지 않고 책 바로 아래에 긋습니다.
 const Body = styled.div`
-  flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
   column-gap: 64px;
   padding: 30px calc(var(--side) + 112px) 0 var(--side);
+  overflow-x: clip;
   ${mobile} {
     display: block;
     padding: 16px var(--side) 0;
+    & > * + * {
+      margin-top: 30px;
+    }
   }
 `;
 const Left = styled.div`
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  align-self: start;
   gap: 32px;
+`;
+// 사진 올리기 열. 책보다 길어지면 선반 선을 지나 아래로 이어집니다(선은 이 열의 조금 앞에서 끝납니다).
+const FormColumn = styled(Beside)`
+  --over-left: 32px;
 `;
 // 사진을 고르는 자리(점선 상자). 누르면 파일을 고릅니다.
 const DropBox = styled.button`
@@ -157,9 +166,11 @@ export default function SpineSubmitPage() {
               {metaLine(data, [data.publishedOn?.slice(0, 4)])}
             </Muted>
           </div>
-          <BookVisual book={data} plain={!data.hasSpine} />
+          <Standing>
+            <BookVisual book={data} plain={!data.hasSpine} />
+          </Standing>
         </Left>
-        <section aria-labelledby="spine-title" style={{ padding: "52px 0 40px" }}>
+        <FormColumn as="section" aria-labelledby="spine-title">
           <Heading id="spine-title">책등 사진 올리기</Heading>
           <p style={{ marginTop: 16, fontSize: theme.size.text, lineHeight: 1.75 }}>
             가지고 있는 책의 책등을 정면에서 찍어 올려 주세요. 관리자가 확인하면 모든 사람의 책장에서 이 책이 실제 책등으로
@@ -215,9 +226,9 @@ export default function SpineSubmitPage() {
               </Rows>
             </>
           )}
-        </section>
+        </FormColumn>
       </Body>
-      <Baseline right={<Link to={`/book/${data.id}`}>책으로 돌아가기 →</Link>} />
+      <Strip right={<Link to={`/book/${data.id}`}>책으로 돌아가기 →</Link>} />
     </Screen>
   );
 }

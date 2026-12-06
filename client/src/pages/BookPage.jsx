@@ -6,7 +6,7 @@ import { toast } from "react-toastify";
 import { useAuth } from "../contexts/AuthContext";
 import { bookAPI, messageOf, reviewAPI, shelfAPI } from "../services/api";
 import theme from "../styles/theme";
-import BookVisual from "../components/BookVisual";
+import BookVisual, { Beside, BookGhost, Standing } from "../components/BookVisual";
 import {
   Actions,
   Baseline,
@@ -19,6 +19,7 @@ import {
   Quote,
   Screen,
   Stack,
+  Strip,
   Tab,
   Tabs,
   TextButton,
@@ -28,43 +29,32 @@ import {
 } from "../components/ui";
 import { STATUS_LABEL, authorName } from "../utils/spine";
 
-// 책 상세: 왼쪽 아래에 책(책등 + 표지)이 선반 선 위에 서 있고, 가운데에 책 정보와 내 기록,
-// 오른쪽에 이 책에 모인 감상평(누구나 읽음)이 있습니다.
+// 책 상세: 왼쪽 열 맨 위에 책(책등 + 표지)이 선반 선 위에 서 있고, 그 윗선에 맞춰 가운데에 책 정보와 내 기록,
+// 오른쪽에 이 책에 모인 감상평(누구나 읽음)이 나란히 놓입니다. 선반 선은 책 바로 아래에 긋습니다
+// (화면 아래에 고정하지 않으므로 세로로 긴 화면에서도 책과 글이 떨어지지 않습니다).
 // 회원은 여기서 책을 꽂고, 읽기 상태를 바꾸고, 감상평을 쓰고, 다른 사람의 감상평에 좋아요를 누릅니다.
 const { size } = theme;
 
+const BackRow = styled.p`
+  padding: 30px var(--side) 0;
+`;
 const BookColumns = styled.div`
-  flex: 1;
   display: grid;
   grid-template-columns: 422px minmax(0, 440px) minmax(260px, 1fr);
   column-gap: 50px;
-  padding: 30px var(--side) 0;
+  padding: 26px var(--side) 0;
+  overflow-x: clip;
   @media (max-width: 1180px) {
     grid-template-columns: 422px minmax(0, 1fr);
     & > :last-child {
       grid-column: 2;
-      padding-top: 32px;
     }
   }
   ${mobile} {
     display: block;
-  }
-`;
-// 왼쪽 열: 위에는 되돌아가기, 아래에는 선반 선 위에 선 책
-const VisualColumn = styled.div`
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 32px;
-  ${mobile} {
-    gap: 20px;
-    margin-bottom: 24px;
-  }
-`;
-const Column = styled.div`
-  padding: 52px 0 40px;
-  ${mobile} {
-    padding: 0 0 32px;
+    & > * + * {
+      margin-top: 30px;
+    }
   }
 `;
 const Stars = styled.div`
@@ -190,9 +180,15 @@ export default function BookPage() {
   if (book.isPending)
     return (
       <Screen>
-        <Notice role="status">책 정보를 가져오는 중...</Notice>
-        <Fill />
-        <Baseline />
+        <BackRow aria-hidden="true">&nbsp;</BackRow>
+        <BookColumns>
+          <Standing>
+            <BookGhost />
+          </Standing>
+          <Beside>
+            <Muted role="status">책 정보를 가져오는 중...</Muted>
+          </Beside>
+        </BookColumns>
       </Screen>
     );
   if (book.isError)
@@ -219,15 +215,17 @@ export default function BookPage() {
 
   return (
     <Screen>
+      <BackRow>
+        <TextButton as={Link} to={mine ? "/my" : "/"} style={{ fontSize: size.label }}>
+          ← {mine ? "내 책장" : "둘러보기"}
+        </TextButton>
+      </BackRow>
       <BookColumns>
-        <VisualColumn>
-          <TextButton as={Link} to={mine ? "/my" : "/"} style={{ fontSize: size.label }}>
-            ← {mine ? "내 책장" : "둘러보기"}
-          </TextButton>
+        <Standing>
           <BookVisual book={data} gray={gray} />
-        </VisualColumn>
+        </Standing>
 
-        <Column>
+        <Beside>
           <Muted $small>{meta}</Muted>
           <Title style={{ margin: "14px 0 22px", lineHeight: 1.12 }}>{data.title}</Title>
           {!isAuthenticated ? (
@@ -344,9 +342,9 @@ export default function BookPage() {
               </TextButton>
             </p>
           )}
-        </Column>
+        </Beside>
 
-        <Column as="section" aria-labelledby="reviews-title">
+        <Beside as="section" aria-labelledby="reviews-title">
           <Label id="reviews-title" style={{ marginBottom: 26 }}>
             이 책의 감상평 {reviews.data ? reviews.data.length : ""}
           </Label>
@@ -392,9 +390,10 @@ export default function BookPage() {
               );
             })}
           </ul>
-        </Column>
+        </Beside>
       </BookColumns>
-      <Baseline left="감상평은 이 책을 책장에 꽂은 회원만 쓸 수 있습니다" />
+      {/* 안내 줄은 내용이 끝나는 곳에 둡니다(책과 글이 책보다 짧으면 선반 선 바로 아래). */}
+      <Strip left="감상평은 이 책을 책장에 꽂은 회원만 쓸 수 있습니다" />
     </Screen>
   );
 }
