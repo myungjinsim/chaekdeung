@@ -21,6 +21,17 @@ const Slot = styled.li`
   &[data-open="true"] {
     z-index: 2;
   }
+  /* 순서 바꾸기: 다른 책은 조금 빠르게 자리를 내주고, 집힌 책은 포인터를 그대로 따라갑니다. */
+  ul[data-dragging="true"] > & {
+    transition-duration: ${M.shift}ms;
+    will-change: transform;
+  }
+  &[data-drag] {
+    z-index: 5;
+  }
+  ul[data-dragging="true"] > &[data-drag="pointer"] {
+    transition: none;
+  }
   @media (prefers-reduced-motion: reduce) {
     transition: none;
   }
@@ -35,11 +46,31 @@ const Lift = styled.div`
     }
   }
   li:focus-within > &,
-  li[data-open="true"] > & {
+  li[data-open="true"] > &,
+  li[data-drag] > & {
     transform: translate3d(0, -${S.lift}px, 0);
+  }
+  /* 책을 끄는 동안에는 지나가는 자리의 다른 책이 올라오지 않게 합니다. */
+  ul[data-dragging="true"] > li:not([data-drag]) > & {
+    transform: none;
   }
   @media (prefers-reduced-motion: reduce) {
     transition: none;
+  }
+`;
+// 집힌 책의 그림자(투명도로만 나타납니다)
+const DragShadow = styled.i`
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: -1;
+  box-shadow: 0 14px 14px rgba(17, 17, 17, 0.16);
+  pointer-events: none;
+  animation: drag-shadow ${M.lift}ms ease both;
+  @keyframes drag-shadow {
+    from {
+      opacity: 0;
+    }
   }
 `;
 // 겹치는 책 표시: 책등 위에는 아무것도 얹지 않고, 선반 선 아래에 작은 점을 찍습니다.
@@ -54,15 +85,23 @@ const OwnedDot = styled.i`
 `;
 
 // state: "closed"(꽂혀 있음) | "open"(뽑힘) | "closing"(들어가는 중)
-function BookSlot({ slotKey, item, layout, x, mode, state, coverReady, owned, ownerName, busy, adding, onPress, onFocus, onStatusChange, onRemove, onAdd }) {
+// drag : 순서를 바꾸려고 집힌 책이면 "pointer"(끄는 중) 또는 "keyboard", 아니면 null
+function BookSlot({ slotKey, item, layout, x, mode, state, drag, describedBy, coverReady, owned, ownerName, busy, adding, onPress, onFocus, onStatusChange, onRemove, onAdd }) {
   const { book, status } = item;
   const isOpen = state === "open";
   // 무채색 판(안 읽은 책)은 내 기록용이라 내 책장에서만 씁니다. 남의 책장은 모두 책등 사진으로 보여 줍니다.
   const fill = mode === "own" ? fillOf(status) : 100;
   const dot = owned && mode !== "own";
   return (
-    <Slot data-slot={slotKey} data-open={isOpen} style={{ transform: `translate3d(${x}px, 0, 0)` }}>
+    <Slot
+      data-slot={slotKey}
+      data-open={isOpen}
+      data-drag={drag ?? undefined}
+      // 끄는 동안의 가로 위치는 줄(ul)의 --drag-x 변수가 정합니다(useReorder가 프레임마다 바꿈).
+      style={{ transform: `translate3d(${drag === "pointer" ? `var(--drag-x, ${x}px)` : `${x}px`}, 0, 0)` }}
+    >
       <Lift>
+        {drag && <DragShadow style={{ width: layout.width, height: layout.height }} />}
         <Spine
           type="button"
           data-spine
@@ -70,6 +109,7 @@ function BookSlot({ slotKey, item, layout, x, mode, state, coverReady, owned, ow
           layout={layout}
           fill={fill}
           aria-expanded={isOpen}
+          aria-describedby={describedBy}
           aria-label={`${book.title}, ${book.author || "저자 미상"}, ${STATUS_LABEL[status] ?? ""}${dot ? ", 내 책장에도 있는 책" : ""}`}
           onClick={() => onPress(slotKey)}
           onFocus={(event) => onFocus(event, slotKey)}

@@ -13,7 +13,7 @@ import { goodsNoField } from "../yes24";
 import { ensureBookByGoodsNo } from "./books.service";
 import { resolveShelfOwner } from "./shelves.service";
 
-// 내 책장: 꽂기, 읽기 상태 바꾸기, 빼기.
+// 내 책장: 꽂기, 읽기 상태 바꾸기, 순서 바꾸기, 빼기.
 const STATUSES: ShelfStatus[] = ["to_read", "reading", "done"];
 const NOT_FOUND = "책장에서 이 책을 찾을 수 없습니다.";
 const FORBIDDEN = "본인 책장의 책만 바꿀 수 있습니다.";
@@ -115,6 +115,19 @@ export async function updateShelfItem(id: string, value: unknown, accessToken: s
   const row = await shelfItems.updateShelfItemStatusAs(accessToken, itemId, status);
   if (!row) throw new HttpError(403, FORBIDDEN);
   return (await withBooks([row], row.user_id, accessToken))[0];
+}
+
+// 책 순서 바꾸기. { itemIds }에 내 책장의 꽂은 책 번호를 원하는 순서대로 모두 담아 보냅니다.
+// 남의 책이 섞여 있으면 403, 그사이 책장이 바뀌어 목록이 맞지 않으면 409입니다(DB 함수가 판단).
+const MAX_SHELF_ITEMS = 5000;
+export async function reorderShelf(value: unknown, accessToken: string) {
+  const { itemIds } = objectBody(value);
+  if (!Array.isArray(itemIds) || itemIds.length === 0 || itemIds.length > MAX_SHELF_ITEMS)
+    throw new HttpError(400, "itemIds에 책장의 책 번호를 순서대로 담아 보내세요.");
+  const ids = itemIds.map((id) => numericId(id));
+  if (new Set(ids).size !== ids.length) throw new HttpError(400, "같은 책이 두 번 들어 있습니다.");
+  await shelfItems.reorderShelfAs(accessToken, ids);
+  return { itemIds: ids };
 }
 
 // 책장에서 빼기. 그 책에 쓴 감상평도 함께 지워집니다(DB의 외래 키 설정).

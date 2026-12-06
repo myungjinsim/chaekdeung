@@ -185,6 +185,18 @@ async function main() {
     check("다시 눌러도 책이 두 번 꽂히지 않는다", (await api("GET", "/api/shelf", tokens.a)).body.data.length === shelfAfter.length);
     check("쓴 사람은 '내가 추천한 책'에서 꽂힘 상태를 본다", (await api("GET", "/api/recommendations/sent", tokens.b)).body.data[0]?.status === "shelved");
 
+    // ── 책 순서 바꾸기 ───────────────────────────────────────────────────────
+    console.log("\n[6-1] 책 순서 바꾸기");
+    const idsOf = (list: { id: number }[]) => list.map((entry) => entry.id).join(",");
+    const bookIdsOf = (list: { book: { id: number } }[]) => list.map((entry) => entry.book.id).join(",");
+    const newOrder = [...shelfAfter].reverse();
+    const reordered = await api("PUT", "/api/shelf/order", tokens.a, { itemIds: newOrder.map((entry: { id: number }) => entry.id) });
+    const ownAfter = (await api("GET", "/api/shelf", tokens.a)).body.data;
+    const guestAfter = (await api("GET", `/api/shelves/${ids.a}`)).body.data.items;
+    check("바꾼 순서가 한 번의 요청으로 저장되고, 남이 보는 책장도 그 순서다", reordered.status === 200 && idsOf(ownAfter) === idsOf(newOrder) && bookIdsOf(guestAfter) === bookIdsOf(newOrder), `${shelfAfter.length}권`);
+    check("다른 회원은 이 책장의 순서를 바꿀 수 없다(403)", (await api("PUT", "/api/shelf/order", tokens.b, { itemIds: newOrder.map((entry: { id: number }) => entry.id) })).status === 403 && idsOf((await api("GET", "/api/shelf", tokens.a)).body.data) === idsOf(newOrder));
+    check("책이 빠진 목록은 저장하지 않는다(409)", (await api("PUT", "/api/shelf/order", tokens.a, { itemIds: [newOrder[0].id] })).status === 409);
+
     // ── 책등 사진 제보 → 관리자 승인 ─────────────────────────────────────────
     console.log("\n[7] 책등 사진 제보 → 관리자 승인 (관리자 승인 트랜잭션)");
     // 책등 사진이 없고, 다른 회원의 대기 중 제보가 걸려 있지 않은 책을 고릅니다.
@@ -218,8 +230,19 @@ async function main() {
     check("회원은 회원 목록을 볼 수 없고(403) 관리자는 본다", (await api("GET", "/api/users/all", tokens.b)).status === 403 && (await api("GET", "/api/users/all", tokens.admin)).status === 200);
     check("회원은 책 정보를 고칠 수 없다(403)", (await api("PUT", `/api/books/${bookId}`, tokens.b, { title: "회원이 고침" })).status === 403);
     check("관리자는 다른 회원의 감상평을 지울 수 있다", (await api("DELETE", `/api/reviews/${review.body.data.id}`, tokens.admin)).status === 204);
+    const lastWords = await api("POST", "/api/reviews", tokens.b, { bookId, body: "정지되기 전에 쓴 감상평" });
+    const countBefore = (await api("GET", `/api/books/${bookId}`)).body.data.reviewCount;
     const suspended = await api("PUT", `/api/users/${ids.b}/active`, tokens.admin, { isActive: false });
     check("관리자가 계정을 정지하면 그 회원의 요청이 막힌다(403)", suspended.status === 200 && (await api("GET", "/api/shelf", tokens.b)).status === 403);
+    const afterSuspend = (await api("GET", `/api/reviews?bookId=${bookId}`)).body.data;
+    check(
+      "정지된 회원의 책장은 열리지 않고(404), 그 회원의 감상평은 책 상세 목록과 감상평 수에서 빠진다",
+      lastWords.status === 201 &&
+        (await api("GET", `/api/shelves/${ids.b}`)).status === 404 &&
+        !afterSuspend.some((entry: { id: number }) => entry.id === lastWords.body.data.id) &&
+        (await api("GET", `/api/books/${bookId}`)).body.data.reviewCount === countBefore - 1,
+      `감상평 ${countBefore}편 → ${countBefore - 1}편`,
+    );
 
     // ── 요청 횟수 제한 ───────────────────────────────────────────────────────
     // 같은 검색어는 서버가 10분간 기억하므로, 이 반복은 예스24에 다시 요청하지 않습니다.

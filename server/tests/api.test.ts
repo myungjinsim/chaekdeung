@@ -73,6 +73,7 @@ const memberRoutes: [string, string][] = [
   ["delete", "/api/books/7"],
   ["get", "/api/shelf"],
   ["post", "/api/shelf"],
+  ["put", "/api/shelf/order"],
   ["put", "/api/shelf/3"],
   ["delete", "/api/shelf/3"],
   ["get", "/api/reviews/liked"],
@@ -145,6 +146,14 @@ test("유효하지 않은 토큰은 401, 정지된 계정은 403, 인증 서버 
   expect(shelf.listMyShelf).not.toHaveBeenCalled();
 });
 
+test("책 순서 바꾸기 주소는 책 한 권을 고치는 주소(/api/shelf/:id)로 읽히지 않는다", async () => {
+  jest.mocked(shelf.reorderShelf).mockResolvedValue({ itemIds: [3, 1] });
+  const result = await request(app).put("/api/shelf/order").set("Authorization", "Bearer member-token").send({ itemIds: [3, 1] });
+  expect(result.status).toBe(200);
+  expect(result.body.data).toEqual({ itemIds: [3, 1] });
+  expect(shelf.reorderShelf).toHaveBeenCalledWith({ itemIds: [3, 1] }, "member-token");
+  expect(shelf.updateShelfItem).not.toHaveBeenCalled();
+});
 test("회원의 쓰기 요청은 요청 본문의 ID가 아니라 검증한 계정과 토큰을 서비스에 넘긴다", async () => {
   const forged = { user_id: "99999999-9999-4999-8999-999999999999", bookId: 7 };
   await request(app).post("/api/shelf").set("Authorization", "Bearer member-token").send(forged);

@@ -2,6 +2,7 @@ jest.mock("../src/config/supabase", () => ({
   ...jest.requireActual("../src/config/supabase"),
   getSupabase: jest.fn(),
   getUserSupabase: jest.fn(),
+  getVisitorSupabase: jest.fn(),
 }));
 jest.mock("../src/yes24", () => ({
   ...jest.requireActual("../src/yes24"),
@@ -13,7 +14,7 @@ jest.mock("../src/services/storage.service", () => ({
   getSpineStorage: jest.fn(),
 }));
 import { encode } from "jpeg-js";
-import { getSupabase, getUserSupabase } from "../src/config/supabase";
+import { getSupabase, getUserSupabase, getVisitorSupabase } from "../src/config/supabase";
 import * as books from "../src/services/books.service";
 import * as follows from "../src/services/follows.service";
 import * as recommendations from "../src/services/recommendations.service";
@@ -40,6 +41,7 @@ function fakeClient() {
 }
 let service: ReturnType<typeof fakeClient>;
 let member: ReturnType<typeof fakeClient>;
+let visitor: ReturnType<typeof fakeClient>;
 const storage = { savePending: jest.fn(), readPending: jest.fn(), removePending: jest.fn(), publish: jest.fn(), unpublish: jest.fn() };
 
 const actor: AppUser = {
@@ -81,8 +83,10 @@ beforeEach(() => {
   jest.clearAllMocks();
   service = fakeClient();
   member = fakeClient();
+  visitor = fakeClient();
   jest.mocked(getSupabase).mockReturnValue(service.client as unknown as ReturnType<typeof getSupabase>);
   jest.mocked(getUserSupabase).mockReturnValue(member.client as unknown as ReturnType<typeof getUserSupabase>);
+  jest.mocked(getVisitorSupabase).mockReturnValue(visitor.client as unknown as ReturnType<typeof getVisitorSupabase>);
   jest.mocked(getSpineStorage).mockReturnValue(storage);
   for (const mock of Object.values(storage)) mock.mockReset().mockResolvedValue(undefined);
 });
@@ -108,6 +112,28 @@ describe("책장", () => {
     await shelf.addToShelf({ bookId: 7, status: "done" }, actor, "t");
     expect(member.query.insert).toHaveBeenCalledWith({ user_id: actor.id, book_id: 7, status: "done" });
     await expect(shelf.addToShelf({ bookId: 7, status: "finished" }, actor, "t")).rejects.toMatchObject({ statusCode: 400 });
+  });
+  test("책 순서 바꾸기는 회원 토큰으로 DB 함수를 한 번 부르고, 번호 목록이 올바르지 않으면 DB에 묻지 않는다", async () => {
+    member.client.rpc.mockResolvedValue({ data: 2, error: null });
+    await expect(shelf.reorderShelf({ itemIds: [5, "3", 9], user_id: otherId }, "member-token")).resolves.toEqual({ itemIds: [5, 3, 9] });
+    expect(getUserSupabase).toHaveBeenCalledWith("member-token");
+    expect(member.client.rpc).toHaveBeenCalledTimes(1);
+    expect(member.client.rpc).toHaveBeenCalledWith("chaekdeung_reorder_shelf", { p_item_ids: [5, 3, 9] });
+    expect(service.client.rpc).not.toHaveBeenCalled();
+    member.client.rpc.mockClear();
+    for (const body of [{}, { itemIds: [] }, { itemIds: "3,5" }, { itemIds: [3, 3] }, { itemIds: [3, -1] }, { itemIds: [3, "x"] }])
+      await expect(shelf.reorderShelf(body, "t")).rejects.toMatchObject({ statusCode: 400 });
+    expect(member.client.rpc).not.toHaveBeenCalled();
+  });
+  test("책 순서 바꾸기: 남의 책이 섞이면 403, 그사이 책장이 바뀌었으면 409로 알린다", async () => {
+    member.client.rpc.mockResolvedValue({ data: null, error: { code: "P0001", message: "NOT_OWN_SHELF_ITEM" } });
+    await expect(shelf.reorderShelf({ itemIds: [1, 2] }, "t")).rejects.toMatchObject({ statusCode: 403 });
+    member.client.rpc.mockResolvedValue({ data: null, error: { code: "P0001", message: "SHELF_ORDER_MISMATCH" } });
+    await expect(shelf.reorderShelf({ itemIds: [1, 2] }, "t")).rejects.toMatchObject({ statusCode: 409 });
+  });
+  test("내 책장은 주인이 정한 순서(position)대로 읽는다", async () => {
+    await shelf.listMyShelf(actor, "member-token");
+    expect(member.query.order).toHaveBeenNthCalledWith(1, "position");
   });
   test("처음 꽂는 책은 서버가 예스24에서 읽은 값으로만 공용 목록에 넣는다(화면이 보낸 제목은 쓰지 않음)", async () => {
     service.query.maybeSingle.mockResolvedValue({ data: null, error: null });
@@ -235,6 +261,17 @@ describe("남의 책장", () => {
 });
 
 describe("감상평과 좋아요", () => {
+  test("공개 감상평 목록은 방문자 권한(RLS)으로 읽는다: 정지된 회원의 글은 DB 정책이 뺀다", async () => {
+    visitor.list.mockResolvedValue({ data: [reviewRow], error: null });
+    service.list.mockResolvedValue({ data: [{ id: otherId, name: "다른 회원" }], error: null });
+    const list = await reviews.listReviews("7");
+    expect(list[0]).toMatchObject({ bookId: 7, authorName: "다른 회원" });
+    await reviews.getPopularReviews(undefined);
+    await reviews.listReviews(undefined);
+    expect(visitor.client.from).toHaveBeenCalledTimes(3);
+    expect(visitor.client.from).toHaveBeenCalledWith("reviews");
+    expect(service.client.from).not.toHaveBeenCalledWith("reviews");
+  });
   test("글쓴이는 검증한 계정이고, 좋아요 수 같은 관리 값은 입력에서 받지 않는다", async () => {
     member.query.single.mockResolvedValue({ data: { ...reviewRow, user_id: actor.id }, error: null });
     await reviews.createReview({ bookId: 7, body: "  좋았다  ", rating: 5, user_id: otherId, like_count: 100 }, actor, "t");

@@ -57,10 +57,16 @@ export const theme = {
     dot: 7, // 겹치는 책 점
     dotOffset: 10,
     lying: { height: 44, font: 17, shift: 14, min: 250, max: 272 }, // 눕힌 추천 책
+    // 순서 바꾸기
+    pressMs: 350, // 이만큼 꾹 누르면 책이 집힙니다
+    pressSlop: 8, // 그 전에 이만큼(px) 넘게 움직이면 평소 동작
+    edge: 72, // 선반 끝에서 이 안쪽으로 끌면 가로로 저절로 넘어갑니다
+    edgeSpeed: 16, // 한 프레임에 넘어가는 최대 거리(px)
   },
   motion: {
     lift: 180, // 올라옴(ms)
     open: 450, // 펼침(ms)
+    shift: 260, // 순서를 바꿀 때 다른 책이 자리를 내주는 시간(ms)
     ease: "cubic-bezier(0.22, 1, 0.36, 1)",
     hoverDelay: 180, // 스치기만 할 때는 펼치지 않도록 기다리는 시간
     fill: 1100, // 다 읽음으로 바뀔 때 책등이 차오르는 시간

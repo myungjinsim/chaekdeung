@@ -48,6 +48,21 @@ export function getUserSupabase(accessToken: string): SupabaseClient<Database> {
   });
 }
 
+// 로그인하지 않은 방문자(anon)로 Data API를 부르는 클라이언트입니다. RLS 정책이 적용되므로
+// 정지된 회원의 감상평처럼 "누구에게나 보이면 안 되는 행"은 DB가 걸러 줍니다.
+let visitorClient: SupabaseClient<Database> | undefined;
+export function getVisitorSupabase(): SupabaseClient<Database> {
+  if (visitorClient) return visitorClient;
+  const url = process.env.SUPABASE_URL?.trim();
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY?.trim();
+  if (!url || !key || key.includes("replace_with"))
+    throw new Error("서버의 SUPABASE_PUBLISHABLE_KEY를 설정하세요. 공개 조회(RLS)에 필요합니다.");
+  visitorClient = createClient<Database>(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  return visitorClient;
+}
+
 // 질의 결과에서 데이터를 꺼냅니다. 오류면 사용자에게 보일 응답으로 바꿔 던집니다.
 export function dataOf<T>(result: { data: T; error: { code?: string; message: string } | null }): T {
   if (result.error) throwDatabaseError(result.error);
@@ -81,6 +96,10 @@ export function throwDatabaseError(error: {
     throw new HttpError(409, "이 책은 이미 추천해 두었습니다. 책장 주인의 결정을 기다려 주세요.");
   if (error.message.includes("RECOMMENDATION_LIMIT"))
     throw new HttpError(409, "한 책장에는 결정을 기다리는 추천을 3권까지만 놓을 수 있습니다.");
+  if (error.message.includes("NOT_OWN_SHELF_ITEM"))
+    throw new HttpError(403, "본인 책장의 책만 옮길 수 있습니다.");
+  if (error.message.includes("SHELF_ORDER_MISMATCH"))
+    throw new HttpError(409, "책장이 그사이 바뀌었습니다. 새로 고친 뒤 다시 옮겨 주세요.");
   if (error.message.includes("SHELF_NOT_FOUND"))
     throw new HttpError(404, "책장을 찾을 수 없습니다.");
   if (error.message.includes("SUBMISSION_NOT_FOUND"))

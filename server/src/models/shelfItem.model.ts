@@ -58,11 +58,16 @@ export default class ShelfItem {
 }
 
 // ── DB 질의 ──────────────────────────────────────────────────────────────────
-// 내 책장의 꽂은 책들. 요청자의 토큰으로 읽고, "내 책장"이므로 user_id 조건을 함께 겁니다.
+// 내 책장의 꽂은 책들(주인이 정한 순서대로). 요청자의 토큰으로 읽고, "내 책장"이므로 user_id 조건을 함께 겁니다.
 export async function findShelfItemsOf(accessToken: string, userId: string, status?: ShelfStatus) {
   let request = getUserSupabase(accessToken).from("shelf_items").select("*").eq("user_id", userId);
   if (status !== undefined) request = request.eq("status", status);
-  return dataOf(await request.order("added_at").order("id")) ?? [];
+  return dataOf(await request.order("position").order("id")) ?? [];
+}
+// 책 순서 바꾸기: 내 책장의 책 번호를 원하는 순서대로 모두 넘깁니다. 요청자의 토큰으로 DB 함수를 부르므로
+// 함수 안의 수정에도 RLS가 적용되고, 한 번의 실행이 한 트랜잭션입니다. 바뀐 책의 수를 돌려줍니다.
+export async function reorderShelfAs(accessToken: string, itemIds: number[]) {
+  return dataOf(await getUserSupabase(accessToken).rpc("chaekdeung_reorder_shelf", { p_item_ids: itemIds })) ?? 0;
 }
 // 꽂기. 꽂는 사람이 요청자와 다르면 RLS가 거절합니다. 이미 꽂힌 책(23505)은 서비스가 안내하도록 결과를 그대로 돌려줍니다.
 export function insertShelfItemAs(accessToken: string, item: ShelfItemInsert) {

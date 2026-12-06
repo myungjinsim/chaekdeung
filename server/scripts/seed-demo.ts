@@ -154,7 +154,7 @@ async function main() {
   }
   const id = (name: string) => userId.get(name)!;
 
-  // 2) 책장: 설계도에 적힌 순서대로 꽂고, 다 읽은 날은 지난 2년 안에 흩어 놓습니다.
+  // 2) 책장: 설계도에 적힌 순서가 그 책장의 순서(position)입니다. 다 읽은 날은 지난 2년 안에 흩어 놓습니다.
   const shelves = new Map<
     string,
     Map<number, { status: string; finishedAt: number | null }>
@@ -188,6 +188,7 @@ async function main() {
         user_id: id(member.name),
         book_id: found,
         status,
+        position: rows.length + 1,
         added_at: iso(TODAY - 730 * DAY + index * 3_600_000),
         finished_at: finishedAt === null ? null : iso(finishedAt),
         found_from: from ? id(from) : null,

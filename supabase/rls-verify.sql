@@ -106,6 +106,31 @@ begin
     step:=step+1; results:=results||jsonb_build_object('step',step,'actor','비회원','action','A의 책장 읽기','expected','허용 (2권)','actual',n||'권 조회','pass',n=2);
     reset role;
 
+    -- 5-1) 책 순서 바꾸기: A는 자기 책장의 순서를 한 번에 바꾸고, B는 A의 책을 옮길 수 없음
+    set local role authenticated;
+    perform set_config('request.jwt.claims', json_build_object('sub',member_a,'role','authenticated')::text, true);
+    perform public.chaekdeung_reorder_shelf(array(select id from public.shelf_items where user_id=member_a order by position desc));
+    select position into n from public.shelf_items where id=item;
+    step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원A','action','자기 책장의 책 순서 바꾸기','expected','허용 (첫 책이 2번째로)','actual',n||'번째','pass',n=2);
+    perform set_config('request.jwt.claims', json_build_object('sub',member_b,'role','authenticated')::text, true);
+    begin
+      perform public.chaekdeung_reorder_shelf(array[item]);
+      step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원B','action','A의 책 순서 바꾸기','expected','차단','actual','허용됨','pass',false);
+    exception when others then
+      step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원B','action','A의 책 순서 바꾸기','expected','차단','actual','차단 ('||sqlerrm||')','pass',sqlerrm='NOT_OWN_SHELF_ITEM');
+    end;
+    reset role;
+
+    -- 5-2) 정지된 회원의 책장·감상평은 비회원에게 보이지 않음(정지를 풀면 다시 보임)
+    perform public.chaekdeung_set_user_active(member_a, false);
+    set local role anon;
+    perform set_config('request.jwt.claims', '', true);
+    select (select count(*) from public.shelf_items where user_id=member_a)
+         + (select count(*) from public.reviews where user_id=member_a) into n;
+    step:=step+1; results:=results||jsonb_build_object('step',step,'actor','비회원','action','정지된 A의 책장·감상평 읽기','expected','차단 (0행)','actual',n||'행 조회','pass',n=0);
+    reset role;
+    perform public.chaekdeung_set_user_active(member_a, true);
+
     -- 6) 추천: B가 A의 책장에 놓고, 메모는 제3자(관리자가 아닌 다른 회원)에게 보이지 않으며, 결정은 A만
     select id into rec from public.chaekdeung_create_recommendation(member_a, member_b,
       (select id from public.books where id not in (book, bare_book) order by id limit 1), 'RLS 검증 메모');

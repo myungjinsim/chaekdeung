@@ -80,6 +80,21 @@ export default function MyShelfPage() {
     }
   };
 
+  // 책 순서 바꾸기: 화면을 먼저 새 순서로 바꾸고 한 번의 요청으로 저장합니다. 저장하지 못하면 원래 순서로 되돌리고 알립니다.
+  const reorder = async (keys) => {
+    const previous = queryClient.getQueryData(["shelf"]) ?? [];
+    const byId = new Map(previous.map((entry) => [String(entry.id), entry]));
+    const next = keys.map((key) => byId.get(key)).filter(Boolean);
+    if (next.length !== previous.length) return;
+    queryClient.setQueryData(["shelf"], next);
+    try {
+      await shelfAPI.reorder(next.map((entry) => entry.id));
+    } catch (failure) {
+      queryClient.setQueryData(["shelf"], previous);
+      toast.error(`순서를 저장하지 못해 원래대로 되돌렸습니다. ${messageOf(failure)}`);
+    }
+  };
+
   // 추천받은 책을 꽂을지 돌려보낼지 정합니다. 꽂으면 '읽을 책'으로 책장에 들어옵니다.
   const decide = useMutation({
     mutationFn: ({ item, action }) => (action === "shelve" ? recommendationAPI.shelve(item.id) : recommendationAPI.giveBack(item.id)),
@@ -242,6 +257,8 @@ export default function MyShelfPage() {
         busyKey={busyKey}
         onStatusChange={changeStatus}
         onRemove={remove}
+        // 순서는 '전체'를 볼 때만 바꿀 수 있습니다(상태로 골라 보는 중에는 책장 전체의 순서를 알 수 없음).
+        onReorder={filter === "all" ? reorder : null}
         ghosts={empty}
         emptyText="이 상태의 책이 없습니다."
         aside={aside}
@@ -254,7 +271,13 @@ export default function MyShelfPage() {
             window.confirm(`${item.recommenderName} 님이 놓고 간 '${item.book.title}'을(를) 돌려보낼까요?`) &&
             decide.mutate({ item, action: "return" }),
         }}
-        note={empty ? "아직 꽂힌 책이 없습니다" : "다 읽은 책은 실제 책등으로, 아직 안 읽은 책은 제목만"}
+        note={
+          empty
+            ? "아직 꽂힌 책이 없습니다"
+            : filter === "all"
+              ? "다 읽은 책은 실제 책등으로, 아직 안 읽은 책은 제목만 · 꾹 눌러 순서를 바꿀 수 있습니다"
+              : "다 읽은 책은 실제 책등으로, 아직 안 읽은 책은 제목만 · 순서는 '전체'에서 바꿀 수 있습니다"
+        }
         openNote="상태를 바꾸면 책등이 채워집니다"
         rightNote={empty ? "" : `${items.length}권`}
       />

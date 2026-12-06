@@ -190,6 +190,70 @@ test("다 읽은 책으로 꽂으면 다 읽은 날이 지금으로 들어가고
   );
   assert.equal(seeded.year, 2025);
 });
+test("새로 꽂는 책은 책장의 맨 끝에 놓이고, 회원은 꽂을 때 순서 값을 직접 넣을 수 없다", async () => {
+  const [first, second, third] = (await rowsOf<{ id: number }>("select id from public.books order by id limit 3")).map((row) => row.id);
+  await actAs(memberA);
+  const positions: number[] = [];
+  for (const book of [first, second, third])
+    positions.push((await rowsOf<{ position: number }>("insert into public.shelf_items(book_id) values ($1) returning position", [book]))[0].position);
+  assert.deepEqual(positions, [1, 2, 3]);
+  // 순서는 책장마다 따로 셉니다.
+  await actAs(memberB);
+  assert.equal((await rowsOf<{ position: number }>("insert into public.shelf_items(book_id) values ($1) returning position", [first]))[0].position, 1);
+  await assert.rejects(db.query("insert into public.shelf_items(book_id, position) values ($1, 1)", [second]), { code: "42501" });
+});
+test("책 순서 바꾸기: 본인이 한 번에 저장하고, 남의 책장에서도 그 순서로 보인다", async () => {
+  const books = (await rowsOf<{ id: number }>("select id from public.books order by id limit 3")).map((row) => row.id);
+  const [one, two, three] = [await shelve(memberA, books[0]), await shelve(memberA, books[1]), await shelve(memberA, books[2], "done")];
+  await actAs(memberA);
+  const [moved] = await rowsOf<{ moved: number }>("select public.chaekdeung_reorder_shelf($1) as moved", [[three, one, two]]);
+  assert.equal(moved.moved, 3);
+  assert.deepEqual(
+    (await rowsOf<{ id: number }>("select id from public.shelf_items where user_id=$1 order by position", [memberA])).map((row) => row.id),
+    [three, one, two],
+  );
+  // 순서를 바꿔도 다 읽은 날은 그대로다.
+  assert.ok((await rowsOf<{ finished_at: string | null }>("select finished_at from public.shelf_items where id=$1", [three]))[0].finished_at);
+  // 책장 주인이 정한 순서가 남에게 보이는 순서다(남의 책장 보기, 팔로우한 책장).
+  await asService();
+  assert.deepEqual((await shelfView(memberA, null))!.items.map((item) => item.book.id), [books[2], books[0], books[1]]);
+  await db.query("insert into public.shelf_follows(follower_id, owner_id) values ($1,$2)", [memberB, memberA]);
+  const [{ shelves }] = await rowsOf<{ shelves: { items: { book: { id: number } }[] }[] }>(
+    "select public.chaekdeung_followed_shelves($1) as shelves",
+    [memberB],
+  );
+  assert.deepEqual(shelves[0].items.map((item) => item.book.id), [books[2], books[0], books[1]]);
+  // 그 뒤에 꽂는 책은 다시 맨 끝이다.
+  const extra = (await rowsOf<{ id: number }>("select id from public.books order by id offset 3 limit 1"))[0].id;
+  await actAs(memberA);
+  assert.equal((await rowsOf<{ position: number }>("insert into public.shelf_items(book_id) values ($1) returning position", [extra]))[0].position, 4);
+});
+test("책 순서 바꾸기: 남의 책은 옮길 수 없고, 목록이 책장과 맞지 않으면 아무것도 바뀌지 않는다", async () => {
+  const books = (await rowsOf<{ id: number }>("select id from public.books order by id limit 2")).map((row) => row.id);
+  const [one, two] = [await shelve(memberA, books[0]), await shelve(memberA, books[1])];
+  const theirs = await shelve(memberB, books[0]);
+  const orderOfA = async () =>
+    (await rowsOf<{ id: number }>("select id from public.shelf_items where user_id=$1 order by position", [memberA])).map((row) => row.id);
+  // 다른 회원(관리자 포함)이 남의 책장 순서를 바꾸려 하면 거절한다.
+  for (const stranger of [memberB, adminId]) {
+    await actAs(stranger);
+    await assert.rejects(db.query("select public.chaekdeung_reorder_shelf($1)", [[two, one]]), /NOT_OWN_SHELF_ITEM/);
+  }
+  // 내 것에 남의 책을 섞어 보내도 거절한다.
+  await actAs(memberA);
+  await assert.rejects(db.query("select public.chaekdeung_reorder_shelf($1)", [[two, one, theirs]]), /NOT_OWN_SHELF_ITEM/);
+  // 빠진 책, 같은 책 두 번, 없는 번호는 책장과 맞지 않는 목록이다.
+  for (const list of [[two], [two, two], [two, one, 999999]])
+    await assert.rejects(db.query("select public.chaekdeung_reorder_shelf($1)", [list]), /SHELF_ORDER_MISMATCH/);
+  // 비회원은 함수를 부를 수 없다.
+  await actAs(null);
+  await assert.rejects(db.query("select public.chaekdeung_reorder_shelf($1)", [[two, one]]), { code: "42501" });
+  await asService();
+  assert.deepEqual(await orderOfA(), [one, two]);
+  // 회원이 표를 직접 고치려 해도 남의 행은 RLS가 막아 0행이다.
+  await actAs(memberB);
+  assert.equal(await affected("update public.shelf_items set position = 9 where id = $1", [one]), 0);
+});
 test("남의 책장에서 발견해 꽂은 책은 발견한 곳이 남고, 그 주인이 탈퇴해도 책과 기록이 그대로다", async () => {
   await shelve(memberA);
   await actAs(memberB);
@@ -309,6 +373,41 @@ test("마지막 관리자는 권한을 해제하거나 정지할 수 없고, 정
   await db.exec("reset role");
   await db.query("select public.chaekdeung_set_user_active($1,true)", [memberA]);
   assert.equal((await shelfView(memberA))!.items.length, 1);
+});
+
+test("RLS: 정지된 회원의 책장과 감상평은 Data API로 직접 읽어도 본인과 관리자에게만 보이고, 책 통계에서도 빠진다", async () => {
+  await shelve(memberA, bookId, "done");
+  await shelve(memberB, bookId, "done");
+  await db.query("insert into public.reviews(user_id,book_id,body) values ($1,$2,'A의 감상'),($3,$2,'B의 감상')", [memberA, bookId, memberB]);
+  const seen = async (who: string | null) => {
+    await actAs(who);
+    const shelf = (await rowsOf<{ user_id: string }>("select user_id from public.shelf_items order by user_id")).map((row) => row.user_id);
+    const reviews = (await rowsOf<{ body: string }>("select body from public.reviews order by body")).map((row) => row.body);
+    await db.exec("reset role");
+    return { shelf, reviews };
+  };
+  const stats = async () => {
+    await asService();
+    const [row] = await rowsOf<{ shelf_count: number; done_count: number; review_count: number }>(
+      "select * from public.chaekdeung_book_stats($1)", [[bookId]],
+    );
+    await db.exec("reset role");
+    return [Number(row.shelf_count), Number(row.done_count), Number(row.review_count)];
+  };
+  const everything = { shelf: [memberA, memberB], reviews: ["A의 감상", "B의 감상"] };
+  assert.deepEqual(await seen(null), everything);
+  assert.deepEqual(await stats(), [2, 2, 2]);
+
+  await db.query("select public.chaekdeung_set_user_active($1,false)", [memberA]);
+  const withoutA = { shelf: [memberB], reviews: ["B의 감상"] };
+  assert.deepEqual(await seen(null), withoutA); // 비회원
+  assert.deepEqual(await seen(memberB), withoutA); // 다른 회원
+  assert.deepEqual(await seen(memberA), everything); // 본인
+  assert.deepEqual(await seen(adminId), everything); // 관리자
+  assert.deepEqual(await stats(), [1, 1, 1]);
+
+  await db.query("select public.chaekdeung_set_user_active($1,true)", [memberA]);
+  assert.deepEqual(await seen(null), everything);
 });
 
 // ---------------------------------------------------------------------------

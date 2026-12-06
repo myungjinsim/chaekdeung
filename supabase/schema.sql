@@ -7,7 +7,7 @@ begin;
 --   profiles           회원의 앱 프로필(닉네임, 역할, 활성 여부). Auth 계정과 같은 UUID를 씁니다.
 --   books              모두가 함께 쓰는 책 목록(예스24에서 가져온 책 정보와 책등 사진).
 --   recommendations    남의 책장에 놓고 간 책 추천과 메모. 책장 주인이 꽂거나 돌려보냅니다.
---   shelf_items        회원이 책장에 꽂은 책(읽기 상태, 다 읽은 날, 어디서 발견했는지).
+--   shelf_items        회원이 책장에 꽂은 책(읽기 상태, 책장 안에서의 순서, 다 읽은 날, 어디서 발견했는지).
 --   reviews            꽂은 책에 쓴 감상평(책마다 한 편).
 --   review_likes       감상평 좋아요(한 사람이 한 감상평에 한 번).
 --   shelf_follows      책장 팔로우(팔로우하는 사람 → 책장 주인).
@@ -21,7 +21,7 @@ begin;
 --   recommendations                               놓고 간 사람 → 책장 주인, 책 한 권. 꽂으면 shelf_items.recommendation_id로 이어짐
 --   spine_submissions                             제보한 사람 → 책 한 권. 승인되면 books의 책등 사진이 바뀜
 --
--- 파일 순서: 1 표 → 2 관계를 돕는 색인 → 3 함수(자동 처리 / 서버 전용) → 4 RLS → 5 표·열 권한 → 6 저장소
+-- 파일 순서: 1 표 → 2 관계를 돕는 색인 → 3 함수(자동 처리 / 서버 전용 / 회원이 부르는 것) → 4 RLS → 5 표·열 권한 → 6 저장소
 
 -- ============================================================================
 -- 1. 표
@@ -99,6 +99,9 @@ create table if not exists public.shelf_items (
   user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
   book_id bigint not null references public.books(id) on delete cascade,
   status text not null default 'to_read' check (status in ('to_read','reading','done')),
+  -- 그 책장 안에서의 순서(1부터). 책장 주인이 정한 순서이고, 남이 볼 때도 이 순서로 보입니다.
+  -- 새로 꽂는 책은 트리거가 맨 끝 번호를 매깁니다(0은 "아직 안 정함").
+  position integer not null default 0 check (position >= 0),
   added_at timestamptz not null default now(),
   finished_at timestamptz,
   -- 추천을 받아 꽂은 책이면 그 추천(누가, 어떤 메모로)을 가리킵니다.
@@ -174,6 +177,7 @@ create unique index if not exists chaekdeung_spine_pending_once
 -- 2. 관계를 돕는 색인 (자주 쓰는 조회 조건)
 -- ============================================================================
 create index if not exists chaekdeung_shelf_items_user on public.shelf_items(user_id, status);
+create index if not exists chaekdeung_shelf_items_order on public.shelf_items(user_id, position);
 create index if not exists chaekdeung_shelf_items_book on public.shelf_items(book_id);
 create index if not exists chaekdeung_reviews_book on public.reviews(book_id, created_at desc);
 create index if not exists chaekdeung_reviews_likes on public.reviews(like_count desc, created_at desc);
@@ -232,6 +236,20 @@ end $$;
 drop trigger if exists chaekdeung_shelf_items_dates on public.shelf_items;
 create trigger chaekdeung_shelf_items_dates before insert or update on public.shelf_items
   for each row execute function public.chaekdeung_shelf_item_dates();
+
+-- 새로 꽂는 책은 그 책장의 맨 끝에 놓습니다.
+-- 회원은 꽂을 때 순서 값을 넣을 권한이 없어 항상 맨 끝이 되고, 예시 데이터처럼 서버 열쇠로 넣을 때만 순서를 정해 줄 수 있습니다.
+create or replace function public.chaekdeung_shelf_item_position() returns trigger
+language plpgsql set search_path='' as $$
+begin
+  if new.position = 0 then
+    new.position = (select coalesce(max(s.position), 0) + 1 from public.shelf_items s where s.user_id = new.user_id);
+  end if;
+  return new;
+end $$;
+drop trigger if exists chaekdeung_shelf_items_position on public.shelf_items;
+create trigger chaekdeung_shelf_items_position before insert on public.shelf_items
+  for each row execute function public.chaekdeung_shelf_item_position();
 
 -- 좋아요 수는 좋아요 행이 생기고 사라질 때 DB가 맞춥니다. 회원은 like_count 열을 직접 고칠 수 없습니다.
 create or replace function public.chaekdeung_sync_like_count() returns trigger
@@ -325,7 +343,9 @@ language sql stable security invoker set search_path='' as $$
   select s.book_id,
          count(*) as shelf_count,
          count(*) filter (where s.status = 'done') as done_count,
-         (select count(*) from public.reviews r where r.book_id = s.book_id) as review_count
+         (select count(*) from public.reviews r
+            join public.profiles rp on rp.id = r.user_id and rp.is_active
+           where r.book_id = s.book_id) as review_count
   from public.shelf_items s
   join public.profiles p on p.id = s.user_id and p.is_active
   group by s.book_id
@@ -338,9 +358,12 @@ create or replace function public.chaekdeung_book_stats(p_book_ids bigint[])
 returns table(book_id bigint, shelf_count bigint, done_count bigint, review_count bigint)
 language sql stable security invoker set search_path='' as $$
   select b.id,
-         (select count(*) from public.shelf_items s where s.book_id = b.id),
-         (select count(*) from public.shelf_items s where s.book_id = b.id and s.status = 'done'),
-         (select count(*) from public.reviews r where r.book_id = b.id)
+         (select count(*) from public.shelf_items s
+            join public.profiles p on p.id = s.user_id and p.is_active where s.book_id = b.id),
+         (select count(*) from public.shelf_items s
+            join public.profiles p on p.id = s.user_id and p.is_active where s.book_id = b.id and s.status = 'done'),
+         (select count(*) from public.reviews r
+            join public.profiles p on p.id = r.user_id and p.is_active where r.book_id = b.id)
   from public.books b where b.id = any(p_book_ids);
 $$;
 
@@ -378,7 +401,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
           join public.profiles rp on rp.id = rc.recommender_id
           where rc.id = s.recommendation_id
         )
-      ) order by s.added_at, s.id)
+      ) order by s.position, s.id)
       from public.shelf_items s join public.books b on b.id = s.book_id
       where s.user_id = p.id
     ), '[]'::jsonb),
@@ -425,7 +448,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
     'owner_id', p.id,
     'owner_name', p.name,
     'items', coalesce((
-      select jsonb_agg(jsonb_build_object('id', s.id, 'status', s.status, 'book', to_jsonb(b)) order by s.added_at, s.id)
+      select jsonb_agg(jsonb_build_object('id', s.id, 'status', s.status, 'book', to_jsonb(b)) order by s.position, s.id)
       from public.shelf_items s join public.books b on b.id = s.book_id
       where s.user_id = p.id
     ), '[]'::jsonb)
@@ -550,6 +573,36 @@ begin
 end $$;
 
 -- ============================================================================
+-- 3-3. 함수: 회원이 자기 토큰으로 부르는 함수
+--   security invoker라서 부른 회원의 권한으로 실행됩니다. 안의 UPDATE에도 RLS와 열 권한이 그대로 적용됩니다.
+-- ============================================================================
+
+-- [책 순서 바꾸기] 내 책장의 책 번호를 원하는 순서대로 모두 넘기면, 한 번의 실행(=한 트랜잭션)으로 순서를 다시 매깁니다.
+-- 남의 책이 섞여 있으면 거절하고, 그사이 책이 늘거나 줄어 목록이 맞지 않으면 아무것도 바꾸지 않습니다.
+create or replace function public.chaekdeung_reorder_shelf(p_item_ids bigint[]) returns integer
+language plpgsql security invoker set search_path='' as $$
+declare
+  v_me uuid := (select auth.uid());
+  v_given integer := coalesce(cardinality(p_item_ids), 0);
+  v_moved integer;
+begin
+  if v_me is null
+     or exists (select 1 from public.shelf_items s where s.id = any(p_item_ids) and s.user_id <> v_me) then
+    raise exception 'NOT_OWN_SHELF_ITEM';
+  end if;
+  if v_given <> (select count(*) from public.shelf_items s where s.user_id = v_me)
+     or v_given <> (select count(*) from public.shelf_items s where s.user_id = v_me and s.id = any(p_item_ids))
+     or v_given <> (select count(distinct t.id) from unnest(p_item_ids) as t(id)) then
+    raise exception 'SHELF_ORDER_MISMATCH';
+  end if;
+  update public.shelf_items s set position = o.ord
+  from unnest(p_item_ids) with ordinality as o(id, ord)
+  where s.id = o.id and s.user_id = v_me and s.position is distinct from o.ord;
+  get diagnostics v_moved = row_count;
+  return v_moved;
+end $$;
+
+-- ============================================================================
 -- 4. 행 수준 보안(RLS) — 모든 표(8개)에 적용합니다. 규칙은 세 줄입니다.
 --   ① 책장·감상평·책은 누구나 읽고, 쓰기는 본인 것만, 관리자는 전체.
 --   ② 추천 메모는 책장 주인과 쓴 사람만 읽는다.
@@ -576,6 +629,11 @@ create or replace function public.chaekdeung_is_admin() returns boolean
 language sql stable security definer set search_path='' as $$
   select exists (select 1 from public.profiles where id = (select auth.uid()) and is_active and user_type = 'admin');
 $$;
+-- 정지되지 않은 회원의 것인지 알려 줍니다(정지된 회원의 책장·감상평을 가리는 데 씁니다).
+create or replace function public.chaekdeung_is_active_owner(p_user_id uuid) returns boolean
+language sql stable security definer set search_path='' as $$
+  select exists (select 1 from public.profiles where id = p_user_id and is_active);
+$$;
 -- profiles: 본인 행만 읽고(관리자는 전체), 본인 이름만 고칩니다.
 -- 역할·활성 여부는 열 권한으로 막고 서버 함수로만 바꿉니다.
 drop policy if exists chaekdeung_profiles_select on public.profiles;
@@ -600,13 +658,19 @@ create policy chaekdeung_books_update on public.books
 create policy chaekdeung_books_delete on public.books
   for delete to authenticated using (public.chaekdeung_is_admin());
 
--- shelf_items(책장): 누구나 읽습니다. 쓰기는 본인 책장에만(관리자는 전체). 다른 회원 이름으로 꽂을 수 없습니다.
+-- shelf_items(책장): 누구나 읽습니다. 다만 정지된 회원의 책장은 본인과 관리자만 읽습니다.
+-- 쓰기는 본인 책장에만(관리자는 전체). 다른 회원 이름으로 꽂을 수 없습니다.
 drop policy if exists chaekdeung_shelf_items_select on public.shelf_items;
 drop policy if exists chaekdeung_shelf_items_insert on public.shelf_items;
 drop policy if exists chaekdeung_shelf_items_update on public.shelf_items;
 drop policy if exists chaekdeung_shelf_items_delete on public.shelf_items;
 create policy chaekdeung_shelf_items_select on public.shelf_items
-  for select to anon, authenticated using (true);
+  for select to anon, authenticated
+  using (
+    public.chaekdeung_is_active_owner(user_id)
+    or user_id = (select auth.uid())
+    or (select public.chaekdeung_is_admin())
+  );
 create policy chaekdeung_shelf_items_insert on public.shelf_items
   for insert to authenticated
   with check (public.chaekdeung_is_active_member() and user_id = (select auth.uid()));
@@ -618,13 +682,19 @@ create policy chaekdeung_shelf_items_delete on public.shelf_items
   for delete to authenticated
   using (public.chaekdeung_is_active_member() and (user_id = (select auth.uid()) or public.chaekdeung_is_admin()));
 
--- reviews: 누구나 읽습니다. 쓰기는 본인 것만(관리자는 전체 수정·삭제).
+-- reviews: 누구나 읽습니다. 다만 정지된 회원의 감상평은 본인과 관리자만 읽습니다.
+-- 쓰기는 본인 것만(관리자는 전체 수정·삭제).
 drop policy if exists chaekdeung_reviews_select on public.reviews;
 drop policy if exists chaekdeung_reviews_insert on public.reviews;
 drop policy if exists chaekdeung_reviews_update on public.reviews;
 drop policy if exists chaekdeung_reviews_delete on public.reviews;
 create policy chaekdeung_reviews_select on public.reviews
-  for select to anon, authenticated using (true);
+  for select to anon, authenticated
+  using (
+    public.chaekdeung_is_active_owner(user_id)
+    or user_id = (select auth.uid())
+    or (select public.chaekdeung_is_admin())
+  );
 create policy chaekdeung_reviews_insert on public.reviews
   for insert to authenticated
   with check (public.chaekdeung_is_active_member() and user_id = (select auth.uid()));
@@ -737,7 +807,7 @@ grant delete on table public.books to authenticated;
 
 grant delete on table public.shelf_items to authenticated;
 grant insert (user_id, book_id, status, found_from, found_from_name) on table public.shelf_items to authenticated;
-grant update (status) on table public.shelf_items to authenticated;
+grant update (status, position) on table public.shelf_items to authenticated;
 
 grant delete on table public.reviews to authenticated;
 grant insert (user_id, book_id, body, rating) on table public.reviews to authenticated;
@@ -766,8 +836,8 @@ grant usage, select, update on sequence public.books_id_seq, public.shelf_items_
 
 -- 함수: 브라우저 역할(anon·authenticated)은 관리용 함수를 부를 수 없습니다.
 revoke all on function
-  public.chaekdeung_touch_updated_at(), public.chaekdeung_shelf_item_dates(), public.chaekdeung_sync_like_count(),
-  public.chaekdeung_handle_new_user(),
+  public.chaekdeung_touch_updated_at(), public.chaekdeung_shelf_item_dates(), public.chaekdeung_shelf_item_position(),
+  public.chaekdeung_sync_like_count(), public.chaekdeung_handle_new_user(),
   public.chaekdeung_set_user_type(uuid, text), public.chaekdeung_set_user_active(uuid, boolean),
   public.chaekdeung_deactivate_account(uuid),
   public.chaekdeung_popular_books(integer), public.chaekdeung_book_stats(bigint[]),
@@ -775,7 +845,8 @@ revoke all on function
   public.chaekdeung_followed_shelves(uuid),
   public.chaekdeung_create_recommendation(uuid, uuid, bigint, text), public.chaekdeung_decide_recommendation(bigint, uuid, text),
   public.chaekdeung_approve_spine_submission(bigint, uuid, text),
-  public.chaekdeung_is_active_member(), public.chaekdeung_is_admin()
+  public.chaekdeung_is_active_member(), public.chaekdeung_is_admin(), public.chaekdeung_is_active_owner(uuid),
+  public.chaekdeung_reorder_shelf(bigint[])
   from public, anon, authenticated;
 grant execute on function
   public.chaekdeung_set_user_type(uuid, text), public.chaekdeung_set_user_active(uuid, boolean),
@@ -787,9 +858,13 @@ grant execute on function
   public.chaekdeung_approve_spine_submission(bigint, uuid, text)
   to service_role;
 -- 정책이 부르는 보조 함수는 정책이 적용되는 역할이 실행할 수 있어야 합니다.
--- (비회원이 부르면 "회원 아님·관리자 아님"만 돌려주므로 알려지는 정보가 없습니다.)
-grant execute on function public.chaekdeung_is_active_member(), public.chaekdeung_is_admin()
+-- (비회원이 부르면 "회원 아님·관리자 아님"만 돌려줍니다. is_active_owner는 그 회원이 정지되었는지만 알려 주는데,
+--  정지된 회원의 책장 주소가 "없음"으로 응답하는 것과 같은 정보입니다.)
+grant execute on function public.chaekdeung_is_active_member(), public.chaekdeung_is_admin(),
+  public.chaekdeung_is_active_owner(uuid)
   to anon, authenticated, service_role;
+-- 책 순서 바꾸기는 로그인한 회원이 자기 토큰으로 부릅니다(비회원은 부를 수 없음).
+grant execute on function public.chaekdeung_reorder_shelf(bigint[]) to authenticated;
 
 -- ============================================================================
 -- 6. 책등 사진 저장소 (Supabase Storage)

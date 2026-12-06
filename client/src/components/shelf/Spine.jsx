@@ -13,6 +13,10 @@ const Button = styled.button`
   border: 0;
   background: none;
   overflow: hidden;
+  /* 꾹 눌러 집을 때 글자 선택이나 이미지 저장 메뉴가 뜨지 않게 합니다. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   &:focus-visible {
     outline-offset: 2px;
   }

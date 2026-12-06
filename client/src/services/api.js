@@ -56,6 +56,8 @@ export const shelfAPI = {
   mine: () => api.get("/api/shelf").then(data),
   add: (payload) => api.post("/api/shelf", payload).then(data),
   setStatus: (id, status) => api.put(`/api/shelf/${id}`, { status }).then(data),
+  // 책 순서 바꾸기: 내 책장의 꽂은 책 번호를 원하는 순서대로 모두 보냅니다(한 번의 요청).
+  reorder: (itemIds) => api.put("/api/shelf/order", { itemIds }).then(data),
   remove: (id) => api.delete(`/api/shelf/${id}`),
   // 남의 책장(주소 = 책장 주인의 회원 ID): 로그인했으면 토큰을 함께 보내 팔로우 여부를 받습니다.
   byOwner: (ownerId) => api.get(`/api/shelves/${encodeURIComponent(ownerId)}`).then(data),

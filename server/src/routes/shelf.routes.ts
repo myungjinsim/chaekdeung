@@ -19,6 +19,8 @@ export default function createShelfRouter() {
     }),
     controller.add,
   );
+  // 책 순서 바꾸기(책장 전체의 순서를 한 번에). "/:id"보다 먼저 두어야 "order"가 책 번호로 읽히지 않습니다.
+  router.put("/order", controller.reorder);
   router.put("/:id", controller.update);
   router.delete("/:id", controller.remove);
   return router;

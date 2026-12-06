@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import styled from "@emotion/styled";
 import theme from "../../styles/theme";
 import { pulledWidth, spineLayout } from "../../utils/spine";
@@ -7,9 +7,11 @@ import { Ghosts, Muted, Strip } from "../ui";
 import BookSlot from "./BookSlot";
 import RecommendPile, { PILE_WIDTH } from "./RecommendPile";
 import usePullOut, { coverIsReady } from "./usePullOut";
+import useReorder from "./useReorder";
 
 // 책장 한 줄. 내 책장과 남의 책장(첫 화면·회원 책장)이 모두 이 컴포넌트를 씁니다.
 //   mode="own"  : 내 책장 — 안 읽은 책은 무채색 판, 다 읽은 책은 책등 사진. 뽑은 자리에서 읽기 상태를 바꿉니다.
+//                 onReorder를 넘기면 책을 꾹 눌러 순서를 바꿀 수 있습니다.
 //   mode="view" : 남의 책장 — 읽기 전용. 모든 책이 책등 사진으로 보입니다.
 // 선반 선은 화면 끝에서 끝까지 가고, 책이 많거나 책을 뽑아 넘치면 선반을 가로로 넘겨 봅니다.
 //
@@ -36,6 +38,12 @@ const Row = styled.ul`
   position: relative;
   min-width: 100%;
   border-bottom: ${L.line}px solid var(--ink);
+  /* 책을 끄는 동안 */
+  &[data-dragging="true"] {
+    cursor: grabbing;
+    user-select: none;
+    -webkit-user-select: none;
+  }
 `;
 // 선반 위의 다른 것들(추천 더미, 안내 글)도 책처럼 자리를 계산해 transform으로 옮깁니다.
 const Float = styled.div`
@@ -68,6 +76,8 @@ export default function Shelf({
   onStatusChange,
   onRemove,
   busyKey = null,
+  // 순서 바꾸기: 새 순서(책 번호의 배열)를 받아 저장하는 함수. 없으면 순서를 바꿀 수 없습니다.
+  onReorder = null,
   // 남의 책장에서 "내 책장에 꽂기"
   ownedBookIds = null,
   onAdd = null,
@@ -92,13 +102,41 @@ export default function Shelf({
   const side = isMobile ? L.sideMobile : L.side;
   const rowHeight = Math.round(S.maxMm * scale) + HEADROOM;
 
+  const keys = useMemo(() => items.map(keyOf), [items]);
   const byKey = useMemo(() => new Map(items.map((item) => [keyOf(item), item])), [items]);
   const layouts = useMemo(() => new Map(items.map((item) => [keyOf(item), spineLayout(item.book, scale)])), [items, scale]);
+  const railRef = useRef(null);
+  const rowRef = useRef(null);
+  const pullRef = useRef(null);
+  const canReorder = Boolean(onReorder) && mode === "own" && items.length > 1;
+  // 순서 바꾸기: 집는 동안에는 뽑아 보기를 닫고 끕니다.
+  const reorder = useReorder({
+    enabled: canReorder,
+    keys,
+    widthOf: (key) => layouts.get(key)?.width ?? 0,
+    titleOf: (key) => byKey.get(key)?.book.title ?? "",
+    start: side,
+    railRef,
+    rowRef,
+    onReorder,
+    onGrab: () => pullRef.current?.close(),
+    onRelease: () => pullRef.current?.lock(M.shift + 140),
+  });
+  const dragging = reorder.drag?.mode === "pointer";
+  // 화면에 그릴 순서(끄는 동안에는 미리 보기 순서)
+  const shown = useMemo(
+    () => (reorder.order ? reorder.order.map((key) => byKey.get(key)).filter(Boolean) : items),
+    [reorder.order, items, byKey],
+  );
   const pull = usePullOut({
     coverOf: useCallback((key) => byKey.get(key)?.book.coverUrl, [byKey]),
     openMs,
+    railRef,
+    enabled: !reorder.drag,
   });
-  const { openKey, closingKey, moving, railRef } = pull;
+  pullRef.current = pull;
+  const { openKey, closingKey, moving } = pull;
+  const hintId = useId();
   // 책마다 넘기는 함수는 한 번만 만들어, 뽑을 때 다른 책들이 다시 그려지지 않게 합니다.
   const latest = useRef({});
   latest.current = { press: pull.press, focus: pull.focus, onAdd };
@@ -126,14 +164,14 @@ export default function Shelf({
   const { positions, booksRight } = useMemo(() => {
     const result = new Map();
     let x = side;
-    for (const item of items) {
+    for (const item of shown) {
       const key = keyOf(item);
       const layout = layouts.get(key);
       result.set(key, x);
       x += layout.width + (key === openKey ? pulledWidth(layout) + S.tail : S.gap);
     }
-    return { positions: result, booksRight: items.length ? x - S.gap : side };
-  }, [items, layouts, openKey, side]);
+    return { positions: result, booksRight: shown.length ? x - S.gap : side };
+  }, [shown, layouts, openKey, side]);
   const ghostWidth = ghosts && !items.length ? Math.round(232 * (scale / S.pxPerMm)) : 0;
   const contentRight = booksRight + ghostWidth;
   // 선반 위 안내와 추천 더미의 자리
@@ -191,16 +229,65 @@ export default function Shelf({
     return () => cancel(handle);
   }, [items]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openIndex = openKey === null ? -1 : items.findIndex((item) => keyOf(item) === openKey);
-  const stripLeft = openPileId !== null ? pileNote : openIndex >= 0 ? openNote || note : note;
-  const stripRight = openIndex >= 0 ? `${openIndex + 1} / ${items.length}` : rightNote;
+  // 키보드로 집은 책이 화면 밖으로 나가지 않게 따라갑니다.
+  useEffect(() => {
+    const rail = railRef.current;
+    if (reorder.drag?.mode !== "keyboard" || !rail) return;
+    const left = positions.get(reorder.drag.key) - side;
+    const right = left + (layouts.get(reorder.drag.key)?.width ?? 0) + side * 2;
+    if (left < rail.scrollLeft) rail.scrollTo({ left: Math.max(left, 0) });
+    else if (right > rail.scrollLeft + rail.clientWidth) rail.scrollTo({ left: right - rail.clientWidth });
+  }, [reorder.drag, positions]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openIndex = openKey === null ? -1 : shown.findIndex((item) => keyOf(item) === openKey);
+  const stripLeft = reorder.drag
+    ? reorder.drag.mode === "keyboard"
+      ? "좌우 화살표로 옮기고 스페이스로 놓습니다 · Esc는 취소"
+      : "놓으면 그 자리에 꽂힙니다 · 선반 밖에서 놓거나 Esc를 누르면 원래 자리로"
+    : openPileId !== null
+      ? pileNote
+      : openIndex >= 0
+        ? openNote || note
+        : note;
+  const stripRight = reorder.drag
+    ? `${reorder.drag.index + 1} / ${shown.length}`
+    : openIndex >= 0
+      ? `${openIndex + 1} / ${shown.length}`
+      : rightNote;
+  const { handlers } = reorder;
 
   return (
     <section aria-label={label}>
       {aside && isMobile && <div style={{ padding: `0 ${side}px 24px` }}>{aside}</div>}
-      <Rail {...pull.railProps}>
-        <Row data-moving={moving} style={{ width: rowWidth, height: rowHeight + L.line }}>
-          {items.map((item) => {
+      <Rail
+        ref={railRef}
+        onPointerDown={(event) => {
+          pull.railProps.onPointerDown(event);
+          handlers.onPointerDown(event);
+          // 마우스로 누르고 있는 동안에는(집을지 기다리는 중) 올려두기로 뽑히지 않게 합니다.
+          if (canReorder && event.pointerType === "mouse") pull.hold(S.pressMs + 60);
+        }}
+        onPointerMove={(event) => {
+          handlers.onPointerMove(event);
+          pull.railProps.onPointerMove(event);
+        }}
+        onPointerUp={handlers.onPointerUp}
+        onPointerCancel={handlers.onPointerCancel}
+        onPointerLeave={pull.railProps.onPointerLeave}
+        onClickCapture={handlers.onClickCapture}
+        onContextMenu={handlers.onContextMenu}
+        onBlurCapture={handlers.onBlurCapture}
+        onKeyDownCapture={handlers.onKeyDownCapture}
+        onKeyUpCapture={handlers.onKeyUpCapture}
+        onKeyDown={pull.railProps.onKeyDown}
+      >
+        <Row
+          ref={rowRef}
+          data-moving={moving}
+          data-dragging={dragging}
+          style={{ width: rowWidth, height: rowHeight + L.line }}
+        >
+          {shown.map((item) => {
             const key = keyOf(item);
             const state = key === openKey ? "open" : key === closingKey ? "closing" : "closed";
             return (
@@ -212,6 +299,8 @@ export default function Shelf({
                 x={positions.get(key)}
                 mode={mode}
                 state={state}
+                drag={reorder.drag?.key === key ? reorder.drag.mode : null}
+                describedBy={canReorder ? hintId : undefined}
                 coverReady={state !== "closed" && coverIsReady(item.book.coverUrl)}
                 owned={Boolean(ownedBookIds?.has(item.book.id)) || added.has(item.book.id)}
                 ownerName={ownerName}
@@ -243,6 +332,17 @@ export default function Shelf({
         </Row>
       </Rail>
       <Strip left={stripLeft} right={stripRight} />
+      {canReorder && (
+        <>
+          <p id={hintId} className="sr-only">
+            스페이스로 집어 좌우 화살표로 순서를 바꿀 수 있습니다.
+          </p>
+          {/* 화면 낭독기에 "몇 번째로 옮김"을 알립니다. */}
+          <p className="sr-only" aria-live="assertive">
+            {reorder.announcement}
+          </p>
+        </>
+      )}
     </section>
   );
 }

@@ -12,6 +12,9 @@ export const update = asyncHandler<IdParams>(async (req, res) => {
     data: await service.updateShelfItem(req.params.id, req.body, req.accessToken!),
   });
 });
+export const reorder = asyncHandler(async (req, res) => {
+  res.json({ data: await service.reorderShelf(req.body, req.accessToken!) });
+});
 export const remove = asyncHandler<IdParams>(async (req, res) => {
   await service.removeShelfItem(req.params.id, req.accessToken!);
   res.status(204).send();

@@ -38,6 +38,7 @@ export type ShelfItemRow = {
   user_id: string;
   book_id: number;
   status: ShelfStatus;
+  position: number;
   added_at: string;
   finished_at: string | null;
   recommendation_id: number | null;
@@ -45,9 +46,9 @@ export type ShelfItemRow = {
   found_from_name: string;
   updated_at: string;
 };
-// added_at·finished_at은 예시 데이터를 넣을 때만(서버 열쇠로) 정해 줍니다. 회원에게는 이 열에 넣을 권한이 없습니다.
+// position·added_at·finished_at은 예시 데이터를 넣을 때만(서버 열쇠로) 정해 줍니다. 회원에게는 이 열에 넣을 권한이 없습니다.
 export type ShelfItemInsert = Pick<ShelfItemRow, "user_id" | "book_id"> &
-  Partial<Pick<ShelfItemRow, "status" | "found_from" | "found_from_name" | "added_at" | "finished_at">>;
+  Partial<Pick<ShelfItemRow, "status" | "found_from" | "found_from_name" | "position" | "added_at" | "finished_at">>;
 export type ReviewRow = {
   id: number;
   user_id: string;
@@ -170,6 +171,10 @@ export interface Database {
       chaekdeung_deactivate_account: {
         Args: { p_user_id: string };
         Returns: undefined;
+      };
+      chaekdeung_reorder_shelf: {
+        Args: { p_item_ids: number[] };
+        Returns: number;
       };
       chaekdeung_shelf_view: {
         Args: { p_owner_id: string; p_viewer_id: string | null };

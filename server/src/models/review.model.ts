@@ -1,4 +1,4 @@
-import { dataOf, getSupabase, getUserSupabase } from "../config/supabase";
+import { dataOf, getSupabase, getUserSupabase, getVisitorSupabase } from "../config/supabase";
 import type { ReviewInsert, ReviewRow } from "../types/database.types";
 
 // reviews·review_likes 표: 감상평과 좋아요. 화면에 보내는 모양(Review)과 DB 질의를 함께 둡니다.
@@ -34,14 +34,15 @@ export default class Review {
 }
 
 // ── DB 질의 ──────────────────────────────────────────────────────────────────
+// 공개 목록 셋은 방문자 권한으로 읽습니다. 정지된 회원의 감상평은 RLS 정책이 빼 줍니다.
 export async function findRecentReviews(limit: number) {
-  return dataOf(await getSupabase().from("reviews").select("*").order("created_at", { ascending: false }).limit(limit)) ?? [];
+  return dataOf(await getVisitorSupabase().from("reviews").select("*").order("created_at", { ascending: false }).limit(limit)) ?? [];
 }
 // 책 한 권에 모인 감상평: 좋아요 많은 순, 같으면 최신 순
 export async function findReviewsOfBook(bookId: number, limit: number) {
   return (
     dataOf(
-      await getSupabase()
+      await getVisitorSupabase()
         .from("reviews")
         .select("*")
         .eq("book_id", bookId)
@@ -55,7 +56,7 @@ export async function findReviewsOfBook(bookId: number, limit: number) {
 export async function findPopularReviews(limit: number) {
   return (
     dataOf(
-      await getSupabase()
+      await getVisitorSupabase()
         .from("reviews")
         .select("*")
         .gt("like_count", 0)

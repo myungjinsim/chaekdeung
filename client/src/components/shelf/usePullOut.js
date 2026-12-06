@@ -7,6 +7,7 @@ import theme from "../../styles/theme";
 //     마우스가 실제로 몇 px 이상 움직였을 때만 다른 책으로 넘어갑니다.
 //   - 표지는 마우스가 닿는 순간부터 미리 받아, 펼칠 때 빈 칸이 먼저 열리지 않게 합니다.
 //   - 휴대폰·키보드에서는 누르면 뽑고, 다시 누르면 넣습니다.
+//   - enabled가 false인 동안(책을 집어 순서를 바꾸는 중)에는 올려두기·누르기에 반응하지 않습니다.
 const M = theme.motion;
 const MOVE_THRESHOLD = 4; // 마우스가 이만큼(px) 움직여야 다른 책으로 넘어갑니다
 const keyAt = (target) => target?.closest?.("[data-slot]")?.dataset.slot ?? null;
@@ -32,14 +33,13 @@ function preloadCover(url, priority = "auto") {
 }
 export const coverIsReady = (url) => decoded.has(url);
 
-export default function usePullOut({ coverOf, openMs, enabled = true }) {
+export default function usePullOut({ coverOf, openMs, railRef, enabled = true }) {
   const [openKey, setOpenKey] = useState(null);
   // 방금 넣은 책(들어가는 움직임이 끝날 때까지 펼친 면을 남겨 둡니다)
   const [closingKey, setClosingKey] = useState(null);
   const [moving, setMoving] = useState(false);
   const [, redraw] = useState(0);
   const shown = useRef(null); // 지금 뽑혀 있거나 뽑으려는 책
-  const railRef = useRef(null);
   const hoverTimer = useRef(null);
   const closeTimer = useRef(null);
   const motionTimer = useRef(null);
@@ -62,6 +62,16 @@ export default function usePullOut({ coverOf, openMs, enabled = true }) {
   const lock = useCallback((ms) => {
     lockUntil.current = performance.now() + ms;
   }, []);
+
+  // 책등을 누르고 있는 동안에는(꾹 눌러 집을지 기다리는 중) 올려두기로 뽑히지 않게 합니다.
+  const hold = useCallback(
+    (ms) => {
+      clearTimeout(hoverTimer.current);
+      pending.current = null;
+      lock(ms);
+    },
+    [lock],
+  );
 
   const open = useCallback(
     (key) => {
@@ -125,7 +135,6 @@ export default function usePullOut({ coverOf, openMs, enabled = true }) {
   }, [moving]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const railProps = {
-    ref: railRef,
     onPointerDown: (event) => {
       pointer.current.type = event.pointerType;
     },
@@ -169,5 +178,5 @@ export default function usePullOut({ coverOf, openMs, enabled = true }) {
     if (enabled && event.target.matches(":focus-visible") && openKey !== key) open(key);
   };
 
-  return { openKey, closingKey, moving, railRef, railProps, press, focus, close: () => open(null), lock, warm };
+  return { openKey, closingKey, moving, railRef, railProps, press, focus, close: () => open(null), lock, hold, warm };
 }
