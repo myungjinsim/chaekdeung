@@ -22,6 +22,7 @@
 - **책장 구경**: 첫 화면에 다른 회원의 책장 하나가 무작위로 뜹니다. 책등에 마우스를 올리면 책이 살짝 올라오고, 잠깐 머물면 그 자리에서 표지와 정보가 펼쳐집니다. 모든 책장은 공개이고 주소는 `/shelf/<회원 ID>`입니다.
 - **내 책장 만들기**: 가입하면 책장에 붙일 이름을 정하고, 빈 책장에 첫 책을 꽂습니다.
 - **내 책장에 꽂기**: 예스24에서 책을 찾아 [읽을 책으로] 또는 [다 읽은 책으로] 꽂습니다. 남의 책장에서 본 책을 꽂으면 어느 책장에서 발견했는지 남습니다.
+- **책장 정리**: 내 책장의 책등을 꾹 눌러 좌우로 끌면 순서가 바뀝니다(키보드는 스페이스로 집고 좌우 화살표). 이 순서가 그 책장의 순서라서 남이 볼 때도 주인이 정한 대로 꽂혀 있습니다.
 - **독서 기록**: 읽을 책 / 읽는 중 / 다 읽음. 다 읽으면 책등이 차오릅니다. 책 상세에서 감상평을 쓰고, 다른 사람의 감상평에 좋아요를 누릅니다.
 - **인기 TOP**: 가장 많이 꽂힌 책, 좋아요 많은 감상평.
 - **팔로우**: 마음에 드는 책장을 팔로우하고 한 화면에 모아 봅니다.
@@ -46,7 +47,7 @@ client/     화면 (Vercel에 배포)
 server/     API 서버 (Render에 배포)
 supabase/   schema.sql(표 8개·함수·RLS) · seed.sql(책 273권) · seed-books.json(예스24에서 받아 고정한 책 정보) · rls-verify.sql(권한 검증)
 local/      Docker 없이 로컬에서 Supabase 자리를 대신하는 개발용 묶음
-docs/       구조요약.md · 설계.md · 보안.md · 작업보고.md · 스크린샷
+docs/       구조요약.md · 설계.md · 보안.md · 스크린샷
 ```
 
 구조를 빨리 보려면 [docs/구조요약.md](docs/구조요약.md), 설계 이유는 [docs/설계.md](docs/설계.md), 위험과 막은 방법은 [docs/보안.md](docs/보안.md)에 있습니다.
@@ -82,11 +83,23 @@ cd server && npm run demo:seed     # 로그인 정보는 server/.env.demo-accoun
 ## 테스트
 
 ```bash
-cd server && npm test            # jest 208건 + PGlite SQL 36건
-cd server && npm run verify:flow # 띄워 둔 서버에 실제 요청 59건 (예스24 검색 포함)
-cd client && npm test            # 화면 계산 17건
+cd server && npm test            # jest 215건 + PGlite SQL 40건
+cd server && npm run verify:flow # 띄워 둔 서버에 실제 요청 63건 (예스24 검색 포함)
+cd client && npm test            # 화면 계산 22건
 cd client && npm run lint
 ```
+
+2026-12-06에 돌린 결과입니다(로컬: 임베디드 PostgreSQL 17 + PostgREST).
+
+| 무엇 | 결과 |
+| --- | --- |
+| 서버 (jest + supertest) | 215건 통과, 실패 0 |
+| DB (PGlite에 실제 SQL: 제약·RLS·승인 트랜잭션·순서 바꾸기) | 40건 통과, 실패 0 |
+| 화면 계산 (책등 치수, 순서 바꾸기 자리 계산, 로그인 뒤 돌아갈 주소) | 22건 통과, 실패 0 |
+| 띄운 서버에 실제 요청 (가입부터 승인·정지까지, 예스24 검색 포함) | 63건 통과, 실패 0 |
+| 타입 검사 · lint · build | 오류 없음 |
+
+실제 Supabase와 배포 서버에서의 동작, Google·네이버 로그인의 실제 연결은 배포한 뒤에 확인해야 합니다.
 
 | 무엇을 | 어디서 |
 | --- | --- |
@@ -94,14 +107,14 @@ cd client && npm run lint
 | 서비스의 입력 검증과 권한 처리(403/404/409) | `server/tests/services.test.ts` |
 | 주소별 권한(401/403), 요청 횟수 제한, 업로드 크기 제한 | `server/tests/api.test.ts` |
 | 예스24 검색·상세 읽기(실제 페이지 조각), 책등 사진 판별, 고정 주소 | `server/tests/yes24.test.ts` |
-| Supabase SQL Editor에서 직접 돌려 보는 권한 검증(20항목) | `supabase/rls-verify.sql` |
+| Supabase SQL Editor에서 직접 돌려 보는 권한 검증(23항목) | `supabase/rls-verify.sql` |
 
 ## 수업 필수 항목이 구현된 곳
 
 | 실습 | 항목 | 구현 위치 |
 | --- | --- | --- |
 | 5주차 | 목록 | 내 책장 `client/src/pages/MyShelfPage.jsx`, 책 찾기 `BooksPage.jsx` · `GET /api/shelf`, `GET /api/books` |
-| | 필터 | 읽을 책·읽는 중·다 읽음(`MyShelfPage.jsx`, `GET /api/shelf?status=`), 제목·저자·정렬(`BooksPage.jsx`, `GET /api/books?q=&sort=`) |
+| | 필터 | 읽을 책·읽는 중·다 읽음(`MyShelfPage.jsx`. 책장 전체를 한 번 받아 화면에서 거릅니다. 서버도 `GET /api/shelf?status=`로 같은 필터를 받습니다), 제목·저자·정렬(`BooksPage.jsx`, `GET /api/books?q=&sort=`) |
 | | 상세 | 책 상세 + 감상평 `client/src/pages/BookPage.jsx` · `GET /api/books/:id`, `GET /api/reviews?bookId=` |
 | | 좋아요 | 감상평 좋아요 `BookPage.jsx` · `POST/DELETE /api/reviews/:id/like` · `review_likes` 표 |
 | | 인기 TOP | `client/src/components/Tops.jsx`, `PopularPage.jsx` · `GET /api/books/popular`, `GET /api/reviews/popular` |
@@ -118,6 +131,8 @@ cd client && npm run lint
 ## 배포
 
 순서: Supabase → Render(서버) → Vercel(화면) → 로그인 공급자.
+
+화면과 서버가 한 저장소에 있으므로 **Render와 Vercel 양쪽에서 Root Directory를 꼭 지정해야 합니다**(Render는 `server`, Vercel은 `client`). 지정하지 않으면 저장소 맨 위에서 빌드하려다 실패합니다.
 
 ### 1. Supabase
 

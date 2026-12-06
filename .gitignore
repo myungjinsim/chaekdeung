@@ -22,3 +22,6 @@ server/.uploads
 # 공개 저장소에 올리지 않는 참고 자료(남의 디자인, 화면 녹화, 예스24 사진이 든 디자인 그림)
 docs/reference/
 docs/design/
+
+# 내부 작업 일지(공개 저장소에는 올리지 않습니다. 채점에 필요한 내용은 README와 docs/설계.md에 있습니다)
+docs/작업보고.md
