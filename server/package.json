@@ -20,9 +20,12 @@
     "change-user-type": "tsx scripts/change-user-type.ts",
     "auth:setup-naver": "tsx scripts/setup-naver-oidc.ts",
     "seed:build": "tsx scripts/build-seed.ts",
+    "seed:bestsellers": "tsx scripts/collect-bestsellers.ts",
+    "seed:plan": "tsx scripts/build-demo-plan.ts",
     "yes24:probe": "tsx scripts/yes24-probe.ts",
     "demo:seed": "tsx scripts/seed-demo.ts",
     "demo:quotes": "tsx scripts/demo-quotes.ts",
+    "demo:reseed": "tsx scripts/reseed-demo.ts",
     "verify:flow": "tsx scripts/verify-flow.ts"
   },
   "dependencies": {

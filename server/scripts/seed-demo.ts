@@ -91,7 +91,10 @@ function spinePng(
   ]);
 }
 
-async function main() {
+// 예시 회원들의 책장·감상평·팔로우·좋아요·문장·추천·책등 제보를 넣습니다(회원 계정은 이미 있어야 함).
+//   userId: 닉네임 → 회원 ID
+// 처음 시드할 때(아래 main)와, 이미 있는 예시 계정의 내용만 새로 넣을 때(reseed-demo.ts) 함께 씁니다.
+export async function fillDemoData(userId: Map<string, string>) {
   const db = getSupabase();
   const must = <T>(
     result: { data: T; error: { message: string } | null },
@@ -100,6 +103,7 @@ async function main() {
     if (result.error) throw new Error(`${what}: ${result.error.message}`);
     return result.data;
   };
+  const id = (name: string) => userId.get(name)!;
 
   const books =
     must(
@@ -117,49 +121,7 @@ async function main() {
     const goodsNo = goodsNoOf(book);
     return goodsNo === null ? undefined : idByGoodsNo.get(goodsNo);
   };
-
-  // 1) 회원
-  const lines = [
-    "# 예시 계정 (git 제외). 시연·채점할 때 이 이메일과 비밀번호로 로그인합니다.",
-  ];
-  const userId = new Map<string, string>();
-  for (const member of MEMBERS) {
-    const password = `Book!${randomBytes(8).toString("base64url")}`;
-    const created = await db.auth.admin.createUser({
-      email: member.email,
-      password,
-      email_confirm: true,
-      user_metadata: { name: member.name },
-    });
-    if (created.error) {
-      if (/already|registered|exists/i.test(created.error.message))
-        throw new Error(
-          "예시 계정이 이미 있습니다. 새로 만들려면 예시 계정을 지우거나 로컬 DB를 초기화한 뒤 다시 실행하세요.",
-        );
-      throw created.error;
-    }
-    userId.set(member.name, created.data.user.id);
-    lines.push(
-      `${member.key}_NAME=${member.name}`,
-      `${member.key}_EMAIL=${member.email}`,
-      `${member.key}_PASSWORD=${password}`,
-    );
-    if (member.admin)
-      must(
-        await db.rpc("chaekdeung_set_user_type", {
-          p_user_id: created.data.user.id,
-          p_user_type: "admin",
-        }),
-        "관리자 지정",
-      );
-  }
-  // 계정을 만든 직후에 적어 둡니다(뒤 단계가 실패해도 로그인 정보가 남도록).
-  // 배포한 Supabase에 넣을 때는 DEMO_ACCOUNTS_FILE로 다른 파일 이름을 줍니다(.env.* 는 커밋되지 않습니다).
-  const accountsFile = process.env.DEMO_ACCOUNTS_FILE?.trim() || ".env.demo-accounts.local";
-  if (!/^\.env\.[\w.-]+$/.test(accountsFile))
-    throw new Error("DEMO_ACCOUNTS_FILE은 .env.로 시작하는 파일 이름이어야 합니다(커밋되지 않도록).");
-  writeFileSync(accountsFile, lines.join("\n") + "\n", { mode: 0o600 });
-  const id = (name: string) => userId.get(name)!;
+  const goodsNoById = new Map(books.map((book) => [Number(book.id), Number(book.yes24_goods_no)]));
 
   // 2) 책장: 설계도에 적힌 순서가 그 책장의 순서(position)입니다. 다 읽은 날은 지난 2년 안에 흩어 놓습니다.
   const shelves = new Map<
@@ -275,7 +237,8 @@ async function main() {
     const author = nameOf.get(review.user_id)!;
     for (const liker of names) {
       if (liker === author) continue;
-      const roll = hash(`${liker}/${author}/${review.book_id}`) % 12;
+      // DB가 매긴 책 번호는 넣는 순서에 따라 달라지므로, 어디서 실행해도 같은 결과가 되게 예스24 상품번호로 정합니다.
+      const roll = hash(`${liker}/${author}/${goodsNoById.get(Number(review.book_id))}`) % 12;
       const sameBook = shelves.get(liker)!.has(Number(review.book_id));
       if (
         (sameBook && roll < 8) ||
@@ -359,11 +322,71 @@ async function main() {
   );
   console.log(`대기 중 추천 ${pending}건, 대기 중 책등 제보 ${submissions}건`);
   console.log(`모은 문장 ${quotesAdded.added}개(좋아요 ${quotesAdded.likes}개)`);
+}
+
+async function main() {
+  const db = getSupabase();
+  const must = <T>(
+    result: { data: T; error: { message: string } | null },
+    what: string,
+  ): T => {
+    if (result.error) throw new Error(`${what}: ${result.error.message}`);
+    return result.data;
+  };
+  const anyBook = must(await db.from("books").select("id").limit(1), "책 목록 읽기") ?? [];
+  if (!anyBook.length) throw new Error("책 목록이 비어 있습니다. 먼저 supabase/seed.sql을 실행하세요.");
+
+  // 1) 회원
+  const lines = [
+    "# 예시 계정 (git 제외). 시연·채점할 때 이 이메일과 비밀번호로 로그인합니다.",
+  ];
+  const userId = new Map<string, string>();
+  for (const member of MEMBERS) {
+    const password = `Book!${randomBytes(8).toString("base64url")}`;
+    const created = await db.auth.admin.createUser({
+      email: member.email,
+      password,
+      email_confirm: true,
+      user_metadata: { name: member.name },
+    });
+    if (created.error) {
+      if (/already|registered|exists/i.test(created.error.message))
+        throw new Error(
+          "예시 계정이 이미 있습니다. 새로 만들려면 예시 계정을 지우거나 로컬 DB를 초기화한 뒤 다시 실행하세요.",
+        );
+      throw created.error;
+    }
+    userId.set(member.name, created.data.user.id);
+    lines.push(
+      `${member.key}_NAME=${member.name}`,
+      `${member.key}_EMAIL=${member.email}`,
+      `${member.key}_PASSWORD=${password}`,
+    );
+    if (member.admin)
+      must(
+        await db.rpc("chaekdeung_set_user_type", {
+          p_user_id: created.data.user.id,
+          p_user_type: "admin",
+        }),
+        "관리자 지정",
+      );
+  }
+  // 계정을 만든 직후에 적어 둡니다(뒤 단계가 실패해도 로그인 정보가 남도록).
+  // 배포한 Supabase에 넣을 때는 DEMO_ACCOUNTS_FILE로 다른 파일 이름을 줍니다(.env.* 는 커밋되지 않습니다).
+  const accountsFile = process.env.DEMO_ACCOUNTS_FILE?.trim() || ".env.demo-accounts.local";
+  if (!/^\.env\.[\w.-]+$/.test(accountsFile))
+    throw new Error("DEMO_ACCOUNTS_FILE은 .env.로 시작하는 파일 이름이어야 합니다(커밋되지 않도록).");
+  writeFileSync(accountsFile, lines.join("\n") + "\n", { mode: 0o600 });
+
+
+  await fillDemoData(userId);
   console.log(
     `로그인 정보는 server/${accountsFile} 에 저장했습니다(커밋되지 않습니다).`,
   );
 }
-main().catch((error) => {
-  console.error(error.message ?? error);
-  process.exitCode = 1;
-});
+// 이 파일을 직접 실행했을 때만 예시 회원을 만듭니다(reseed-demo.ts가 fillDemoData만 가져다 쓸 수 있게).
+if (require.main === module)
+  main().catch((error) => {
+    console.error(error.message ?? error);
+    process.exitCode = 1;
+  });

@@ -1,0 +1,453 @@
+{
+ "members": [
+  {
+   "key": "ADMIN",
+   "email": "chaekdeung.admin@example.com",
+   "name": "책등지기",
+   "taste": "이것저것",
+   "admin": true
+  },
+  {
+   "key": "MEMBER_A",
+   "email": "chaekdeung.myungjin@example.com",
+   "name": "명진",
+   "taste": "한국 현대소설"
+  },
+  {
+   "key": "MEMBER_B",
+   "email": "chaekdeung.saltbread@example.com",
+   "name": "소금빵",
+   "taste": "에세이"
+  },
+  {
+   "key": "MEMBER_C",
+   "email": "chaekdeung.dawn@example.com",
+   "name": "새벽독서",
+   "taste": "과학 교양"
+  },
+  {
+   "key": "MEMBER_D",
+   "email": "chaekdeung.slow@example.com",
+   "name": "느린책갈피",
+   "taste": "세계문학 고전"
+  },
+  {
+   "key": "MEMBER_E",
+   "email": "chaekdeung.science@example.com",
+   "name": "이과생",
+   "taste": "과학과 SF"
+  },
+  {
+   "key": "MEMBER_F",
+   "email": "chaekdeung.sentence@example.com",
+   "name": "문장수집가",
+   "taste": "한국소설과 시"
+  },
+  {
+   "key": "MEMBER_G",
+   "email": "chaekdeung.stardust@example.com",
+   "name": "우주먼지",
+   "taste": "SF"
+  },
+  {
+   "key": "MEMBER_H",
+   "email": "chaekdeung.kerning@example.com",
+   "name": "글자사이",
+   "taste": "디자인·타이포그래피"
+  },
+  {
+   "key": "MEMBER_I",
+   "email": "chaekdeung.poem@example.com",
+   "name": "시읽는밤",
+   "taste": "시집"
+  },
+  {
+   "key": "MEMBER_J",
+   "email": "chaekdeung.whodunit@example.com",
+   "name": "범인은누구",
+   "taste": "추리·스릴러"
+  },
+  {
+   "key": "MEMBER_K",
+   "email": "chaekdeung.forest@example.com",
+   "name": "생각의숲",
+   "taste": "인문·철학"
+  },
+  {
+   "key": "MEMBER_L",
+   "email": "chaekdeung.comics@example.com",
+   "name": "만화방주인",
+   "taste": "그림책·만화"
+  },
+  {
+   "key": "MEMBER_M",
+   "email": "chaekdeung.wander@example.com",
+   "name": "떠돌이지도",
+   "taste": "여행기"
+  },
+  {
+   "key": "MEMBER_N",
+   "email": "chaekdeung.kitchen@example.com",
+   "name": "밥짓는사람",
+   "taste": "요리·음식 글"
+  },
+  {
+   "key": "MEMBER_O",
+   "email": "chaekdeung.alley@example.com",
+   "name": "골목산책자",
+   "taste": "건축·도시"
+  },
+  {
+   "key": "MEMBER_P",
+   "email": "chaekdeung.vinyl@example.com",
+   "name": "필름과바이닐",
+   "taste": "음악·영화"
+  },
+  {
+   "key": "MEMBER_Q",
+   "email": "chaekdeung.violet@example.com",
+   "name": "보라색연필",
+   "taste": "페미니즘"
+  },
+  {
+   "key": "MEMBER_R",
+   "email": "chaekdeung.numbers@example.com",
+   "name": "숫자읽는사람",
+   "taste": "경제·사회"
+  },
+  {
+   "key": "MEMBER_S",
+   "email": "chaekdeung.moss@example.com",
+   "name": "이끼관찰자",
+   "taste": "자연·생태"
+  },
+  {
+   "key": "MEMBER_T",
+   "email": "chaekdeung.timeline@example.com",
+   "name": "연표덕후",
+   "taste": "역사"
+  },
+  {
+   "key": "MEMBER_U",
+   "email": "chaekdeung.seventeen@example.com",
+   "name": "열일곱의서재",
+   "taste": "청소년 소설"
+  }
+ ],
+ "steady": {
+  "책등지기": [
+   {
+    "goodsNo": 22431294,
+    "title": "어린 왕자",
+    "rating": 5,
+    "body": "책장을 만들면서 제일 먼저 꽂은 책."
+   },
+   {
+    "goodsNo": 97255028,
+    "title": "긴긴밤",
+    "rating": 5,
+    "body": "얇은 책인데 다 읽고 한참 표지를 쓰다듬었다. 누군가에게 선물하고 싶어서 한 권 더 샀다."
+   }
+  ],
+  "명진": [
+   {
+    "goodsNo": 13137546,
+    "title": "소년이 온다",
+    "rating": 5,
+    "body": "읽는 내내 숨을 고르게 쉬기 어려웠다. 다 읽고 나서 한동안 책을 덮은 채 앉아 있었다. 잊지 않는 것도 할 수 있는 일이라는 걸 배웠다."
+   },
+   {
+    "goodsNo": 15718330,
+    "title": "스토너",
+    "rating": 5,
+    "body": "대단한 사건이 없는데도 한 사람의 생이 이렇게 묵직할 수 있다는 게 놀랍다. 조용히 자기 일을 하는 사람을 다시 보게 됐다."
+   }
+  ],
+  "소금빵": [
+   {
+    "goodsNo": 192468942,
+    "title": "달러구트 꿈 백화점 0",
+    "rating": 4,
+    "body": "잠들기 전에 한 장씩 읽기 좋았다. 꿈을 고른다는 설정만으로도 하루가 조금 느슨해진다."
+   },
+   {
+    "goodsNo": 91766653,
+    "title": "천 개의 파랑",
+    "rating": 5,
+    "body": "느리게 달려도 된다는 말을 로봇한테 듣게 될 줄은 몰랐다. 마지막 장면에서 결국 울었다."
+   }
+  ],
+  "새벽독서": [
+   {
+    "goodsNo": 2312211,
+    "title": "코스모스",
+    "rating": 5,
+    "body": "새벽에 조금씩, 석 달에 걸쳐 읽었다. 내가 얼마나 작은지 알게 됐는데 이상하게 마음이 편해졌다."
+   },
+   {
+    "goodsNo": 23030284,
+    "title": "사피엔스",
+    "rating": 4,
+    "body": "동의하지 않는 대목도 많았지만, 당연하게 여기던 것들을 한 번씩 의심하게 만든다."
+   }
+  ],
+  "느린책갈피": [
+   {
+    "goodsNo": 15718330,
+    "title": "스토너",
+    "rating": 5,
+    "body": "두 번째 읽었다. 처음엔 쓸쓸했고 이번엔 단단했다."
+   },
+   {
+    "goodsNo": 44499829,
+    "title": "노르웨이의 숲",
+    "rating": 3,
+    "body": "스무 살에 읽었으면 달랐을 것 같다. 지금은 인물들이 조금 멀게 느껴진다."
+   }
+  ],
+  "이과생": [
+   {
+    "goodsNo": 195804435,
+    "title": "이기적 유전자 The Selfish Gene : 50주년 기념판",
+    "rating": 5,
+    "body": "제목 때문에 오해했던 책. 읽고 나면 오히려 협력이 왜 생겨나는지가 궁금해진다."
+   },
+   {
+    "goodsNo": 118755085,
+    "title": "총 균 쇠",
+    "rating": 4,
+    "body": "두껍지만 질문 하나를 끝까지 밀고 가는 힘이 좋다. 지도를 펴 놓고 읽으면 더 재미있다."
+   }
+  ],
+  "문장수집가": [
+   {
+    "goodsNo": 13137546,
+    "title": "소년이 온다",
+    "rating": 5,
+    "body": "밑줄을 긋다가 멈췄다. 어떤 문장은 옮겨 적는 것조차 조심스럽다."
+   },
+   {
+    "goodsNo": 8759796,
+    "title": "모순",
+    "rating": 4,
+    "body": "이모와 엄마의 삶을 나란히 놓고 보는 구성이 좋았다. 마지막 선택을 두고 친구와 한참 이야기했다."
+   }
+  ],
+  "우주먼지": [
+   {
+    "goodsNo": 107477481,
+    "title": "삼체 1부",
+    "rating": 5,
+    "body": "읽는 내내 입을 벌리고 있었다. 다 읽고 밤하늘을 올려다봤는데 조금 무서웠다."
+   },
+   {
+    "goodsNo": 101375755,
+    "title": "프로젝트 헤일메리",
+    "rating": 5,
+    "body": "올해 읽은 책 중에 제일 신났다! 친구한테 아무 설명 없이 그냥 읽으라고 쥐여 줬다."
+   }
+  ],
+  "글자사이": [
+   {
+    "goodsNo": 2496268,
+    "title": "디자인의 디자인",
+    "rating": 5,
+    "body": "일하다 막히면 아무 쪽이나 펼친다. 매번 다른 문장이 걸린다."
+   },
+   {
+    "goodsNo": 113416688,
+    "title": "한글의 탄생",
+    "rating": 5,
+    "body": "매일 쓰는 글자를 처음 보는 것처럼 보게 됐다. 자음 하나에 밑줄 세 번."
+   }
+  ],
+  "시읽는밤": [
+   {
+    "goodsNo": 140042426,
+    "title": "초판본 하늘과 바람과 별과 시",
+    "rating": 5,
+    "body": "소리 내어 읽으면 다르다. 부끄러움이라는 말을 다시 배웠다."
+   },
+   {
+    "goodsNo": 11467936,
+    "title": "서랍에 저녁을 넣어 두었다",
+    "rating": 5,
+    "body": "저녁마다 한 편씩만 읽었다. 다 읽는 게 아까워서."
+   },
+   {
+    "goodsNo": 68582,
+    "title": "입 속의 검은 잎",
+    "rating": 5,
+    "body": "어떤 시는 읽고 나면 방이 조금 어두워진다."
+   }
+  ],
+  "범인은누구": [
+   {
+    "goodsNo": 45353675,
+    "title": "용의자 X의 헌신",
+    "rating": 5,
+    "body": "범인을 처음부터 아는데도 끝에서 뒤통수를 맞았다. 며칠 동안 멍했음."
+   },
+   {
+    "goodsNo": 70266,
+    "title": "그리고 아무도 없었다",
+    "rating": 5,
+    "body": "밤에 혼자 읽지 마세요. 진짜로."
+   }
+  ],
+  "생각의숲": [
+   {
+    "goodsNo": 170736476,
+    "title": "빅터 프랭클의 죽음의 수용소에서",
+    "rating": 5,
+    "body": "힘들 때마다 다시 펴는 책. 읽을 때마다 멈추는 문장이 달라진다."
+   },
+   {
+    "goodsNo": 15156691,
+    "title": "정의란 무엇인가",
+    "rating": 4,
+    "body": "답을 주는 책이 아니라 질문하는 법을 알려 주는 책이었다. 읽고 나서 친구들과 밤새 떠들었다."
+   }
+  ],
+  "만화방주인": [
+   {
+    "goodsNo": 62921516,
+    "title": "슬램덩크 신장재편판 1",
+    "rating": 5,
+    "body": "몇 번을 봐도 같은 장면에서 울컥하더라고요. 이번에도 그랬습니다."
+   },
+   {
+    "goodsNo": 125558302,
+    "title": "알사탕",
+    "rating": 5,
+    "body": "조카 읽어 주다가 제가 먼저 목이 멨어요. 그림책은 어른이 읽어야 한다니까요."
+   }
+  ],
+  "떠돌이지도": [
+   {
+    "goodsNo": 125905365,
+    "title": "여행의 이유",
+    "rating": 4,
+    "body": "공항 가는 버스에서 읽었다. 떠나는 이유를 굳이 설명하지 않아도 된다는 게 좋았다."
+   },
+   {
+    "goodsNo": 78899373,
+    "title": "먼 북소리",
+    "rating": 5,
+    "body": "이 책 때문에 그리스행 표를 끊었다. 후회 없음."
+   }
+  ],
+  "밥짓는사람": [
+   {
+    "goodsNo": 119271298,
+    "title": "오늘 뭐 먹지?",
+    "rating": 5,
+    "body": "읽는 동안 세 번은 장을 보러 갔어요. 안주 이야기가 이렇게 맛있을 수 있나요."
+   },
+   {
+    "goodsNo": 72263497,
+    "title": "아무튼, 술",
+    "rating": 5,
+    "body": "웃다가 사레 들렸어요. 다 읽고 친구한테 바로 전화했습니다."
+   }
+  ],
+  "골목산책자": [
+   {
+    "goodsNo": 182624787,
+    "title": "도시는 무엇으로 사는가",
+    "rating": 4,
+    "body": "읽고 나서 걷는 속도가 느려졌다. 걷고 싶은 거리에는 이유가 있다는 걸 눈으로 확인하는 중."
+   },
+   {
+    "goodsNo": 2494911,
+    "title": "보이지 않는 도시들",
+    "rating": 5,
+    "body": "지도에 없는 도시들을 읽는데 내가 사는 동네가 자꾸 떠올랐다."
+   }
+  ],
+  "필름과바이닐": [
+   {
+    "goodsNo": 2718369,
+    "title": "필름 속을 걷다",
+    "rating": 4,
+    "body": "읽다 보면 그 영화를 다시 틀게 된다. 주말이 통째로 사라짐."
+   },
+   {
+    "goodsNo": 110791050,
+    "title": "헤어질 결심 각본",
+    "rating": 5,
+    "body": "영화를 세 번 보고 각본을 읽었는데 또 다르다. 지문까지 좋으면 어쩌자는 건지."
+   }
+  ],
+  "보라색연필": [
+   {
+    "goodsNo": 32972572,
+    "title": "82년생 김지영",
+    "rating": 4,
+    "body": "소설이라기보다 기록처럼 읽었다. 읽고 나서 엄마의 이야기를 처음으로 물어봤다."
+   },
+   {
+    "goodsNo": 1943891,
+    "title": "자기만의 방·3기니",
+    "rating": 5,
+    "body": "백 년 전 글인데 내 방 이야기 같았다. 문 잠그고 읽었다."
+   }
+  ],
+  "숫자읽는사람": [
+   {
+    "goodsNo": 110157236,
+    "title": "넛지: 파이널 에디션",
+    "rating": 4,
+    "body": "읽고 나서 회사 구내식당 메뉴 배치부터 다시 봤다. 실무에 바로 써먹을 메모 12개."
+   },
+   {
+    "goodsNo": 59580017,
+    "title": "생각에 관한 생각",
+    "rating": 5,
+    "body": "두껍지만 한 장씩 끊어 읽기 좋다. 회의에서 내가 얼마나 자주 틀리는지 알게 됐다."
+   }
+  ],
+  "이끼관찰자": [
+   {
+    "goodsNo": 96792329,
+    "title": "향모를 땋으며 (보급판)",
+    "rating": 5,
+    "body": "빨리 읽을 수 없는 책이다. 한 장을 읽고 나면 창밖을 한참 보게 된다."
+   },
+   {
+    "goodsNo": 126181478,
+    "title": "침묵의 봄",
+    "rating": 5,
+    "body": "봄이 올 때마다 다시 읽는다. 새소리가 들리면 안심이 된다."
+   }
+  ],
+  "연표덕후": [
+   {
+    "goodsNo": 128944234,
+    "title": "역사의 쓸모",
+    "rating": 4,
+    "body": "연도 외우느라 놓쳤던 사람들의 얼굴이 보였다. 수험생 때 읽었으면 좋았을걸."
+   },
+   {
+    "goodsNo": 144974030,
+    "title": "교감완역 난중일기",
+    "rating": 5,
+    "body": "날씨와 활쏘기 기록이 이렇게 뭉클할 줄 몰랐다. 날짜를 따라 하루씩 읽었다."
+   }
+  ],
+  "열일곱의서재": [
+   {
+    "goodsNo": 119700269,
+    "title": "아몬드 (청소년판)",
+    "rating": 5,
+    "body": "학교 도서관에서 빌렸다가 결국 샀어요. 감정을 모르는 주인공인데 제가 대신 다 느낀 기분."
+   },
+   {
+    "goodsNo": 2870072,
+    "title": "완득이",
+    "rating": 4,
+    "body": "쉬는 시간마다 읽다가 수업 종 치는 것도 몰랐어요. 선생님 캐릭터 최고."
+   }
+  ]
+ }
+}

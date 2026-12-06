@@ -29,7 +29,7 @@ export async function insertDemoQuotes() {
   let likes = 0;
   for (const [member, book, body, likedBy] of QUOTES) {
     const owner = userId(member);
-    const goodsNo = seed.queries[book] ?? null;
+    const goodsNo = book.startsWith("#") ? Number(book.slice(1)) : (seed.queries[book] ?? null);
     if (!owner || goodsNo === null) {
       console.warn(`  (건너뜀) ${member}의 문장: 회원이나 책('${book}')을 찾지 못함`);
       continue;
