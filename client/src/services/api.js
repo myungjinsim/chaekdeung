@@ -69,6 +69,8 @@ export const shelfAPI = {
   remove: (id) => api.delete(`/api/shelf/${id}`),
   // 남의 책장(주소 = 책장 주인의 회원 ID): 로그인했으면 토큰을 함께 보내 팔로우 여부를 받습니다.
   byOwner: (ownerId) => api.get(`/api/shelves/${encodeURIComponent(ownerId)}`).then(data),
+  // 책장 찾기: 책장 주인의 닉네임 일부로 찾습니다(비회원도 가능).
+  search: (q) => api.get("/api/shelves", { params: { q } }).then(data),
   // 첫 화면의 무작위 책장. exclude에는 방금 본 책장의 주인 ID를 넣습니다.
   random: (exclude) => api.get("/api/shelves/random", { params: exclude ? { exclude } : {} }).then(data),
 };

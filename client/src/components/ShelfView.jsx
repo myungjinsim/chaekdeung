@@ -12,7 +12,8 @@ import { Button, Drawer, Fill, Head, Label, Muted, Stack, Stats, TextButton, Tex
 // 남의 책장 한 개를 보여 주는 화면 조각입니다. 읽기 전용이고, 회원은 팔로우하거나 책을 추천하고 갈 수 있습니다.
 //   variant="home"  : 첫 화면의 무작위 책장 — 주 버튼은 '다른 책장 →'(onNext)
 //   variant="visit" : /shelf/<회원 ID> — 주 버튼은 '책 추천하고 가기'
-export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy = false, onChanged, rightNote = "" }) {
+//   tools : 버튼 줄 앞에 둘 것(첫 화면의 '책장 찾기' 칸)
+export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy = false, onChanged, rightNote = "", tools = null }) {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -94,6 +95,7 @@ export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy =
         }
         actions={
           <>
+            {tools}
             {isOwner ? (
               <Button as={Link} to="/my">
                 내 책장으로 가기

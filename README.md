@@ -25,6 +25,7 @@
 ## 할 수 있는 일
 
 - **책장 구경**: 첫 화면에 다른 회원의 책장 하나가 무작위로 뜹니다. 책등에 마우스를 올리면 책이 살짝 올라오고, 잠깐 머물면 그 자리에서 표지와 정보가 펼쳐집니다. 모든 책장은 공개이고 주소는 `/#/shelf/<회원 ID>`입니다.
+- **책장 찾기**: 첫 화면의 `책장 찾기: 닉네임` 칸에 닉네임의 일부를 적으면 그 이름의 책장들이 작은 선반으로 나옵니다(`/#/shelves?q=`). 줄을 누르면 그 책장으로 갑니다.
 - **내 책장 만들기**: 가입하면 책장에 붙일 이름을 정하고, 빈 책장에 첫 책을 꽂습니다.
 - **내 책장에 꽂기**: 예스24에서 책을 찾아 [읽을 책으로] 또는 [다 읽은 책으로] 꽂습니다. 남의 책장에서 본 책을 꽂으면 어느 책장에서 발견했는지 남습니다.
 - **책장 정리**: 내 책장의 책등을 꾹 눌러 좌우로 끌면 순서가 바뀝니다(키보드는 스페이스로 집고 좌우 화살표). 이 순서가 그 책장의 순서라서 남이 볼 때도 주인이 정한 대로 꽂혀 있습니다.
@@ -89,8 +90,8 @@ cd server && npm run demo:seed     # 로그인 정보는 server/.env.demo-accoun
 ## 테스트
 
 ```bash
-cd server && npm test            # jest 224건 + PGlite SQL 41건
-cd server && npm run verify:flow # 띄워 둔 서버에 실제 요청 64건 (예스24 검색 포함)
+cd server && npm test            # jest 234건 + PGlite SQL 42건
+cd server && npm run verify:flow # 띄워 둔 서버에 실제 요청 68건 (예스24 검색 포함)
 cd client && npm test            # 화면 계산 22건
 cd client && npm run lint
 ```
@@ -99,10 +100,10 @@ cd client && npm run lint
 
 | 무엇 | 결과 |
 | --- | --- |
-| 서버 (jest + supertest) | 224건 통과, 실패 0 |
-| DB (PGlite에 실제 SQL: 제약·RLS·승인 트랜잭션·순서 바꾸기) | 41건 통과, 실패 0 |
+| 서버 (jest + supertest) | 234건 통과, 실패 0 |
+| DB (PGlite에 실제 SQL: 제약·RLS·승인 트랜잭션·순서 바꾸기·책장 찾기) | 42건 통과, 실패 0 |
 | 화면 계산 (책등 치수, 순서 바꾸기 자리 계산, 로그인 뒤 돌아갈 주소) | 22건 통과, 실패 0 |
-| 띄운 서버에 실제 요청 (가입부터 승인·정지까지, 예스24 검색 포함) | 64건 통과, 실패 0 |
+| 띄운 서버에 실제 요청 (가입부터 승인·정지까지, 예스24 검색 포함) | 68건 통과, 실패 0 |
 | 타입 검사 · lint · build | 오류 없음 |
 
 배포한 뒤에는 같은 흐름 검증을 실제 서버(https://chaekdeung-api.onrender.com, Supabase 서울)를 상대로 돌려 64건이 모두 통과했습니다(2026-12-06). 임시 계정 3개로만 쓰고 지웠으며, 끝난 뒤 표 8개의 행 수가 시작 전과 같았습니다. 예스24 검색, 책등 사진을 Storage에 올리고 승인하기, 계정 정지까지 포함합니다.
@@ -120,7 +121,7 @@ cd client && npm run lint
 
 | 실습 | 항목 | 구현 위치 |
 | --- | --- | --- |
-| 5주차 | 목록 | 내 책장 `client/src/pages/MyShelfPage.jsx`, 책 찾기 `BooksPage.jsx` · `GET /api/shelf`, `GET /api/books` |
+| 5주차 | 목록 | 내 책장 `client/src/pages/MyShelfPage.jsx`, 책 찾기 `BooksPage.jsx`, 책장 찾기 `ShelfSearchPage.jsx` · `GET /api/shelf`, `GET /api/books`, `GET /api/shelves?q=` |
 | | 필터 | 읽을 책·읽는 중·다 읽음(`MyShelfPage.jsx`. 책장 전체를 한 번 받아 화면에서 거릅니다. 서버도 `GET /api/shelf?status=`로 같은 필터를 받습니다), 제목·저자·정렬(`BooksPage.jsx`, `GET /api/books?q=&sort=`) |
 | | 상세 | 책 상세 + 감상평 `client/src/pages/BookPage.jsx` · `GET /api/books/:id`, `GET /api/reviews?bookId=` |
 | | 좋아요 | 감상평 좋아요 `BookPage.jsx` · `POST/DELETE /api/reviews/:id/like` · `review_likes` 표 |

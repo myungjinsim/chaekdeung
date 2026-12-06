@@ -472,6 +472,77 @@ test("무작위 책장을 한 번에 받는 함수: 고른 책장의 내용까�
   await assert.rejects(db.query("select public.chaekdeung_random_shelf_view(null,null,3)"), { code: "42501" });
 });
 
+test("책장 찾기: 닉네임의 일부로 찾고, 정지된 회원과 빈 책장은 빼며, 책 많은 순으로 앞쪽 책만 담아 준다", async () => {
+  const titles = (await rowsOf<{ id: number }>("select id from public.books order by id limit 10")).map((row) => row.id);
+  // 회원A 10권(2권은 다 읽음), 회원B 3권, 회원C는 닉네임을 바꾸고 1권, 관리자는 0권
+  for (const [index, id] of titles.entries()) await shelve(memberA, id, index < 2 ? "done" : "to_read");
+  for (const id of titles.slice(0, 3)) await shelve(memberB, id);
+  await db.query("update public.profiles set name='Night_Reader 100%' where id=$1", [memberC]);
+  await shelve(memberC, titles[0]);
+  await db.query("insert into public.shelf_follows(follower_id, owner_id) values ($1,$2),($3,$2)", [memberB, memberA, memberC]);
+  await asService();
+  type Found = {
+    owner_id: string; owner_name: string; book_count: number; done_count: number; follower_count: number;
+    viewer_follow_id: number | null; overlap_count: number; items: { id: number; book: { id: number } }[];
+  };
+  const search = async (query: string | null, viewer: string | null = null) =>
+    (await rowsOf<{ found: Found[] }>("select public.chaekdeung_search_shelves($1,$2,20,8) as found", [query, viewer]))[0].found;
+  const names = async (query: string | null) => (await search(query)).map((row) => row.owner_name);
+
+  // 일부만 맞아도 찾고, 책이 많은 책장이 먼저다. 책이 없는 관리자("관리자")는 나오지 않는다
+  assert.deepEqual(await names("회원"), ["회원A", "회원B"]);
+  assert.deepEqual(await names("  원A "), ["회원A"]);
+  assert.deepEqual(await names("관리"), []);
+  // 대소문자를 가리지 않는다
+  assert.deepEqual(await names("night"), ["Night_Reader 100%"]);
+  // %, _, \ 는 글자 그대로 찾는다("아무 글자"로 읽지 않는다)
+  assert.deepEqual(await names("%"), ["Night_Reader 100%"]);
+  assert.deepEqual(await names("_"), ["Night_Reader 100%"]);
+  assert.deepEqual(await names("t_R"), ["Night_Reader 100%"]);
+  assert.deepEqual(await names("회_A"), []);
+  assert.deepEqual(await names("\\"), []);
+  // 빈 검색어는 빈 목록
+  assert.deepEqual(await names(""), []);
+  assert.deepEqual(await names("   "), []);
+  assert.deepEqual(await names(null), []);
+
+  // 책장마다: 책 수·다 읽은 수·팔로워 수, 앞쪽 8권(주인이 정한 순서), 이메일 없음
+  const [a] = await search("회원A");
+  assert.deepEqual([Number(a.book_count), Number(a.done_count), Number(a.follower_count)], [10, 2, 2]);
+  assert.deepEqual(a.items.map((item) => item.book.id), titles.slice(0, 8));
+  assert.equal(a.viewer_follow_id, null);
+  assert.equal(Number(a.overlap_count), 0);
+  assert.ok(!JSON.stringify(await search("회원")).includes("example.test"), "이메일은 결과에 없다");
+  assert.deepEqual(await names("example"), [], "이메일로는 찾을 수 없다");
+  // 주인이 순서를 바꾸면 미리 보기도 그 순서다
+  await db.exec("reset role");
+  const lastItem = (await rowsOf<{ id: number }>("select id from public.shelf_items where user_id=$1 order by position desc limit 1", [memberA]))[0].id;
+  await db.query("update public.shelf_items set position = position + 1 where user_id=$1", [memberA]);
+  await db.query("update public.shelf_items set position = 1 where id=$1", [lastItem]);
+  await asService();
+  assert.equal((await search("회원A"))[0].items[0].book.id, titles[9]);
+
+  // 보는 사람이 있으면 팔로우 번호와 겹치는 책 수가 함께 온다(자기 책장은 겹침 0)
+  const [seenByB] = await search("회원A", memberB);
+  assert.ok(seenByB.viewer_follow_id !== null);
+  assert.equal(Number(seenByB.overlap_count), 3);
+  const [own] = await search("회원A", memberA);
+  assert.equal(Number(own.overlap_count), 0);
+
+  // 정지된 회원의 책장은 나오지 않고, 정지된 팔로워는 팔로워 수에서 빠진다
+  await db.exec("reset role");
+  await db.query("select public.chaekdeung_set_user_active($1,false)", [memberB]);
+  await asService();
+  assert.deepEqual(await names("회원"), ["회원A"]);
+  assert.equal(Number((await search("회원A"))[0].follower_count), 1);
+
+  // 브라우저 역할은 이 함수를 직접 부를 수 없다(서버 전용)
+  await actAs(null);
+  await assert.rejects(db.query("select public.chaekdeung_search_shelves('회원')"), { code: "42501" });
+  await actAs(memberA);
+  await assert.rejects(db.query("select public.chaekdeung_search_shelves('회원')"), { code: "42501" });
+});
+
 // ---------------------------------------------------------------------------
 // 팔로우
 // ---------------------------------------------------------------------------

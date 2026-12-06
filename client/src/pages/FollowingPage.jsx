@@ -5,27 +5,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import { followAPI, messageOf } from "../services/api";
 import theme from "../styles/theme";
-import SmallShelf from "../components/shelf/SmallShelf";
+import ShelfRow from "../components/shelf/ShelfRow";
 import useMyShelf from "../utils/useMyShelf";
-import { useViewportHeight } from "../utils/useShelfScale";
+import { useSmallShelfSize } from "../utils/useShelfScale";
 import { Baseline, ErrorText, Fill, Head, Muted, Notice, Screen, Stats, Strip, TextButton } from "../components/ui";
 
 // 팔로우한 책장 모아 보기: 책장마다 작은 선반 한 줄씩 세로로 쌓습니다. 줄을 누르면 그 책장으로 갑니다.
-const { shelf: S, size, layout: L } = theme;
+const { layout: L } = theme;
 
-const ShelfHead = styled.div`
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 var(--side);
-  h2 {
-    font-family: var(--font-title);
-    font-weight: 400;
-    font-size: ${size.subhead + 4}px;
-    line-height: 1.3;
-  }
-`;
 // 화면 아래에 붙어 있는 안내 줄(몇 번째 책장까지 보이는지)
 const Sticky = styled.div`
   position: sticky;
@@ -35,10 +22,7 @@ const Sticky = styled.div`
 
 export default function FollowingPage() {
   const queryClient = useQueryClient();
-  // 한 화면에 책장 두 줄이 들어오도록 작은 선반의 높이를 화면 높이에서 정합니다.
-  const viewport = useViewportHeight();
-  const shelfHeight = Math.min(Math.max(Math.floor((viewport - 438) / 2), 150), Math.round(S.maxMm * S.pxPerMm * S.smallScale) + 8);
-  const scale = (shelfHeight - 8) / S.maxMm;
+  const { height: shelfHeight, scale } = useSmallShelfSize();
   const { ownedBookIds } = useMyShelf();
   const { data = [], isPending, isError, error } = useQuery({ queryKey: ["follows"], queryFn: followAPI.list });
   const unfollow = useMutation({
@@ -91,26 +75,21 @@ export default function FollowingPage() {
               const done = shelf.items.filter((item) => item.status === "done").length;
               const overlap = ownedBookIds ? shelf.items.filter((item) => ownedBookIds.has(item.book.id)).length : 0;
               return (
-                <section key={shelf.followId} aria-label={`${shelf.ownerName}의 책장`} style={{ paddingTop: index ? 42 : 18 }}>
-                  <ShelfHead>
-                    <h2>
-                      <Link to={`/shelf/${shelf.ownerId}`}>{shelf.ownerName}의 책장</Link>
-                    </h2>
+                <ShelfRow
+                  key={shelf.followId}
+                  first={index === 0}
+                  ownerId={shelf.ownerId}
+                  ownerName={shelf.ownerName}
+                  meta={`${shelf.items.length}권 · 다 읽음 ${done}권${overlap > 0 ? ` · 나와 겹치는 책 ${overlap}권` : ""}`}
+                  action={
                     <TextButton type="button" disabled={unfollow.isPending} onClick={() => unfollow.mutate(shelf.followId)}>
                       팔로우 취소
                     </TextButton>
-                  </ShelfHead>
-                  <Muted $small style={{ display: "block", padding: "4px var(--side) 10px" }}>
-                    {shelf.items.length}권 · 다 읽음 {done}권{overlap > 0 && ` · 나와 겹치는 책 ${overlap}권`}
-                  </Muted>
-                  <SmallShelf
-                    items={shelf.items}
-                    to={`/shelf/${shelf.ownerId}`}
-                    label={`${shelf.ownerName}의 책장`}
-                    pxPerMm={scale}
-                    height={shelfHeight}
-                  />
-                </section>
+                  }
+                  items={shelf.items}
+                  scale={scale}
+                  height={shelfHeight}
+                />
               );
             })}
           </div>

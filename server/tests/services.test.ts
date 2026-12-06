@@ -306,6 +306,56 @@ describe("남의 책장", () => {
     expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_random_shelf_view", expect.anything());
     clock.mockRestore();
   });
+  test("책장 찾기: 검색어를 다듬어 DB 함수 한 번으로 찾고, 이메일 없이 화면용 모양으로 돌려준다", async () => {
+    service.client.rpc.mockResolvedValue({
+      data: [
+        {
+          owner_id: otherId,
+          owner_name: "책장 주인",
+          book_count: 12,
+          done_count: 5,
+          follower_count: 3,
+          viewer_follow_id: 9,
+          overlap_count: 2,
+          items: [{ id: 1, status: "done", book: bookRow }],
+        },
+      ],
+      error: null,
+    });
+    const result = await shelves.searchShelves("  주인  ", actor);
+    expect(service.client.rpc).toHaveBeenCalledTimes(1);
+    expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_search_shelves", { p_query: "주인", p_viewer_id: actor.id, p_limit: 20, p_preview: 8 });
+    expect(result).toEqual([
+      {
+        ownerId: otherId,
+        ownerName: "책장 주인",
+        bookCount: 12,
+        doneCount: 5,
+        followerCount: 3,
+        viewer: { isOwner: false, followId: 9, overlapCount: 2 },
+        items: [expect.objectContaining({ id: 1, status: "done", book: expect.objectContaining({ id: 7, title: "채식주의자" }) })],
+      },
+    ]);
+    expect(JSON.stringify(result)).not.toMatch(/email|@/);
+    // 비회원이 찾으면 보는 사람 없이 묻는다. %와 _는 그대로 넘긴다(글자 그대로 찾는 일은 DB 함수가 한다)
+    await shelves.searchShelves("100%_");
+    expect(service.client.rpc).toHaveBeenLastCalledWith("chaekdeung_search_shelves", { p_query: "100%_", p_viewer_id: null, p_limit: 20, p_preview: 8 });
+  });
+  test.each([
+    ["없음", undefined],
+    ["빈 글자", ""],
+    ["공백뿐", "   "],
+    ["21자", "가".repeat(21)],
+    ["여러 개", ["a", "b"]],
+    ["숫자", 123],
+  ])("책장 찾기: 검색어가 %s이면 DB에 묻지 않고 400이다", async (_label, query) => {
+    await expect(shelves.searchShelves(query)).rejects.toMatchObject({ statusCode: 400 });
+    expect(service.client.rpc).not.toHaveBeenCalled();
+  });
+  test("책장 찾기: 검색어는 20자까지 받는다", async () => {
+    service.client.rpc.mockResolvedValue({ data: [], error: null });
+    expect(await shelves.searchShelves("가".repeat(20))).toEqual([]);
+  });
 });
 
 describe("감상평과 좋아요", () => {

@@ -47,7 +47,7 @@ const Nav = styled.nav`
 `;
 
 // "둘러보기"는 남의 책장을 구경하는 화면들을 묶습니다(첫 화면, 회원 책장, 책 찾기, 인기).
-const BROWSE = /^\/($|shelf\/|books|popular)/;
+const BROWSE = /^\/($|shelf\/|shelves|books|popular)/;
 
 export default function Header() {
   const { user, isAuthenticated, isAdmin } = useAuth();

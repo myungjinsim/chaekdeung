@@ -1,6 +1,12 @@
 import Book from "../models/book.model";
 import { findActiveProfileId } from "../models/profile.model";
-import ShelfItem, { findRandomShelfOwner, findRandomShelfView, findShelfView, shelfReview } from "../models/shelfItem.model";
+import ShelfItem, {
+  findRandomShelfOwner,
+  findRandomShelfView,
+  findShelfView,
+  findShelvesByOwnerName,
+  shelfReview,
+} from "../models/shelfItem.model";
 import type { AppUser } from "../types/auth.types";
 import type { SharedShelfJson } from "../types/database.types";
 import HttpError from "../utils/httpError";
@@ -71,4 +77,34 @@ export async function getRandomShelf(rawExclude: unknown, viewer?: AppUser) {
   const pick = (excludeOwnerId: string | null) => findRandomShelfOwner({ ...options, excludeOwnerId });
   const ownerId = (await pick(exclude)) ?? (exclude ? await pick(null) : null);
   return ownerId ? getSharedShelf(ownerId, viewer) : null;
+}
+
+// 책장 찾기: 책장 주인의 닉네임 일부로 찾습니다(비회원도 가능). 이메일은 찾는 대상도 응답도 아닙니다.
+// 책이 많은 책장부터 최대 20개, 책장마다 앞쪽 책 8권(주인이 정한 순서)만 미리 보기로 담습니다.
+const SEARCH_MAX_LENGTH = 20;
+const SEARCH_LIMIT = 20;
+const SEARCH_PREVIEW = 8;
+export async function searchShelves(rawQuery: unknown, viewer?: AppUser) {
+  const query = typeof rawQuery === "string" ? rawQuery.trim() : "";
+  if (!query) throw new HttpError(400, "찾을 책장 주인의 닉네임을 입력하세요.");
+  if ([...query].length > SEARCH_MAX_LENGTH) throw new HttpError(400, `닉네임은 ${SEARCH_MAX_LENGTH}자까지 입력할 수 있습니다.`);
+  const rows = await findShelvesByOwnerName({
+    query,
+    viewerId: viewer?.id ?? null,
+    limit: SEARCH_LIMIT,
+    preview: SEARCH_PREVIEW,
+  });
+  return rows.map((row) => ({
+    ownerId: row.owner_id,
+    ownerName: row.owner_name,
+    bookCount: Number(row.book_count),
+    doneCount: Number(row.done_count),
+    followerCount: Number(row.follower_count),
+    viewer: {
+      isOwner: viewer?.id === row.owner_id,
+      followId: row.viewer_follow_id === null ? null : Number(row.viewer_follow_id),
+      overlapCount: Number(row.overlap_count),
+    },
+    items: row.items.map((item) => ({ id: Number(item.id), status: item.status, book: Book.fromDatabase(item.book) })),
+  }));
 }

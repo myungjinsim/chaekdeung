@@ -17,6 +17,7 @@ import RegisterPage from "./pages/RegisterPage";
 import MyShelfPage from "./pages/MyShelfPage";
 import HomePage from "./pages/HomePage";
 import SharedShelfPage from "./pages/SharedShelfPage";
+import ShelfSearchPage from "./pages/ShelfSearchPage";
 import FollowingPage from "./pages/FollowingPage";
 import BooksPage from "./pages/BooksPage";
 import BookPage from "./pages/BookPage";
@@ -64,6 +65,7 @@ function App() {
             {/* 누구나 볼 수 있는 화면 */}
             <Route path="/" element={<HomePage />} />
             <Route path="/shelf/:userId" element={<SharedShelfPage />} />
+            <Route path="/shelves" element={<ShelfSearchPage />} />
             <Route path="/books" element={<BooksPage />} />
             <Route path="/book/:id" element={<BookPage />} />
             <Route path="/popular" element={<PopularPage />} />

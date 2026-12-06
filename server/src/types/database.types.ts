@@ -136,6 +136,17 @@ export type FollowedShelfJson = {
   owner_name: string;
   items: { id: number; status: ShelfStatus; book: BookRow }[];
 };
+// chaekdeung_search_shelves 함수가 돌려주는 JSON 모양(찾은 책장마다 한 줄, 책은 앞쪽 몇 권만)
+export type ShelfSearchJson = {
+  owner_id: string;
+  owner_name: string;
+  book_count: number;
+  done_count: number;
+  follower_count: number;
+  viewer_follow_id: number | null;
+  overlap_count: number;
+  items: { id: number; status: ShelfStatus; book: BookRow }[];
+};
 type Table<Row, Insert, Update = Partial<Insert>> = {
   Row: Row;
   Insert: Insert;
@@ -187,6 +198,10 @@ export interface Database {
       chaekdeung_random_shelf_view: {
         Args: { p_viewer_id: string | null; p_exclude_owner_id: string | null; p_min_books: number };
         Returns: SharedShelfJson | null;
+      };
+      chaekdeung_search_shelves: {
+        Args: { p_query: string; p_viewer_id: string | null; p_limit: number; p_preview: number };
+        Returns: ShelfSearchJson[];
       };
       chaekdeung_followed_shelves: {
         Args: { p_follower_id: string };

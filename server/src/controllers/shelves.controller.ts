@@ -8,3 +8,7 @@ export const shared = asyncHandler<{ userId: string }>(async (req, res) => {
 export const random = asyncHandler(async (req, res) => {
   res.set("Cache-Control", "no-store").json({ data: await service.getRandomShelf(req.query.exclude, req.auth) });
 });
+// 책장 찾기: ?q=<닉네임 일부>
+export const search = asyncHandler(async (req, res) => {
+  res.json({ data: await service.searchShelves(req.query.q, req.auth) });
+});

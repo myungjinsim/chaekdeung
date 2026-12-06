@@ -4,6 +4,7 @@ import styled from "@emotion/styled";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../contexts/AuthContext";
 import { messageOf, shelfAPI } from "../services/api";
+import ShelfSearchBox from "../components/ShelfSearchBox";
 import ShelfView from "../components/ShelfView";
 import { ShelfWaiting } from "../components/shelf/ShelfSkeleton";
 import { TopBooks, TopReviews } from "../components/Tops";
@@ -131,6 +132,7 @@ export default function HomePage() {
             onNext={() => setTurn((value) => value + 1)}
             nextBusy={isFetching}
             rightNote={toTops}
+            tools={<ShelfSearchBox />}
           />
         ) : (
           <>

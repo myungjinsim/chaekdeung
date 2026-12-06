@@ -15,6 +15,12 @@ export function useViewportHeight() {
   }, []);
   return height;
 }
+// 작은 선반(팔로우한 책장, 책장 찾기 결과)의 높이와 배율. 한 화면에 책장 두 줄이 들어오도록 화면 높이에서 정합니다.
+export function useSmallShelfSize() {
+  const viewport = useViewportHeight();
+  const height = Math.min(Math.max(Math.floor((viewport - 438) / 2), 150), Math.round(S.maxMm * S.pxPerMm * S.smallScale) + 8);
+  return { height, scale: (height - 8) / S.maxMm };
+}
 // ratio: 가장 큰 책등이 화면 높이에서 차지할 수 있는 몫(책장은 0.58, 책 한 권만 보는 화면은 조금 작게).
 export default function useShelfScale(ratio = S.heightRatio) {
   return scaleFor(useViewportHeight(), ratio);

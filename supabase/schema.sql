@@ -455,6 +455,61 @@ returns jsonb language sql volatile security invoker set search_path='' as $$
   );
 $$;
 
+-- [책장 찾기] 닉네임의 일부로 책장을 찾습니다(대소문자를 가리지 않음). 이메일은 찾는 대상도, 결과도 아닙니다.
+-- 정지된 회원과 책이 한 권도 없는 책장은 빼고, 책이 많은 순으로 최대 20개를 돌려줍니다.
+-- 책장마다 책 수·다 읽은 수·팔로워 수와 앞쪽 책 몇 권(주인이 정한 순서)을 담고,
+-- 보는 사람(p_viewer_id)이 있으면 그 사람의 팔로우 번호와 겹치는 책 수도 담습니다.
+-- 검색어의 %, _, \ 는 "아무 글자"가 아니라 그 글자 그대로 찾습니다. 빈 검색어면 빈 목록입니다.
+create or replace function public.chaekdeung_search_shelves(
+  p_query text, p_viewer_id uuid default null, p_limit integer default 20, p_preview integer default 8)
+returns jsonb language sql stable security invoker set search_path='' as $$
+  with wanted as (
+    select btrim(coalesce(p_query, '')) <> '' as valid,
+           '%' || replace(replace(replace(btrim(coalesce(p_query, '')), '\', '\\'), '%', '\%'), '_', '\_') || '%' as pattern
+  ), found as (
+    select p.id, p.name,
+           (select count(*) from public.shelf_items s where s.user_id = p.id) as book_count,
+           (select count(*) from public.shelf_items s where s.user_id = p.id and s.status = 'done') as done_count
+    from public.profiles p cross join wanted w
+    where w.valid
+      and p.is_active
+      and p.name ilike w.pattern escape '\'
+      and exists (select 1 from public.shelf_items s where s.user_id = p.id)
+    order by book_count desc, p.name, p.id
+    limit least(greatest(coalesce(p_limit, 20), 1), 20)
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'owner_id', f.id,
+    'owner_name', f.name,
+    'book_count', f.book_count,
+    'done_count', f.done_count,
+    'follower_count', (
+      select count(*) from public.shelf_follows sf
+      join public.profiles fp on fp.id = sf.follower_id and fp.is_active
+      where sf.owner_id = f.id
+    ),
+    'viewer_follow_id', (
+      select sf.id from public.shelf_follows sf where sf.owner_id = f.id and sf.follower_id = p_viewer_id
+    ),
+    'overlap_count', case when p_viewer_id is null or p_viewer_id = f.id then 0 else (
+      select count(*) from public.shelf_items mine
+      join public.shelf_items theirs on theirs.book_id = mine.book_id
+      where mine.user_id = p_viewer_id and theirs.user_id = f.id
+    ) end,
+    'items', coalesce((
+      select jsonb_agg(jsonb_build_object('id', t.id, 'status', t.status, 'book', t.book) order by t.position, t.id)
+      from (
+        select s.id, s.status, s.position, to_jsonb(b) as book
+        from public.shelf_items s join public.books b on b.id = s.book_id
+        where s.user_id = f.id
+        order by s.position, s.id
+        limit least(greatest(coalesce(p_preview, 8), 1), 30)
+      ) t
+    ), '[]'::jsonb)
+  ) order by f.book_count desc, f.name, f.id), '[]'::jsonb)
+  from found f;
+$$;
+
 -- [팔로우한 책장 모아 보기] 팔로우한 책장마다 한 줄(주인의 ID·닉네임과 책들). 정지된 회원의 책장은 빼고 돌려줍니다.
 create or replace function public.chaekdeung_followed_shelves(p_follower_id uuid)
 returns jsonb language sql stable security invoker set search_path='' as $$
@@ -858,7 +913,7 @@ revoke all on function
   public.chaekdeung_deactivate_account(uuid),
   public.chaekdeung_popular_books(integer), public.chaekdeung_book_stats(bigint[]),
   public.chaekdeung_shelf_view(uuid, uuid), public.chaekdeung_random_shelf(uuid, uuid, integer),
-  public.chaekdeung_random_shelf_view(uuid, uuid, integer),
+  public.chaekdeung_random_shelf_view(uuid, uuid, integer), public.chaekdeung_search_shelves(text, uuid, integer, integer),
   public.chaekdeung_followed_shelves(uuid),
   public.chaekdeung_create_recommendation(uuid, uuid, bigint, text), public.chaekdeung_decide_recommendation(bigint, uuid, text),
   public.chaekdeung_approve_spine_submission(bigint, uuid, text),
@@ -870,7 +925,7 @@ grant execute on function
   public.chaekdeung_deactivate_account(uuid),
   public.chaekdeung_popular_books(integer), public.chaekdeung_book_stats(bigint[]),
   public.chaekdeung_shelf_view(uuid, uuid), public.chaekdeung_random_shelf(uuid, uuid, integer),
-  public.chaekdeung_random_shelf_view(uuid, uuid, integer),
+  public.chaekdeung_random_shelf_view(uuid, uuid, integer), public.chaekdeung_search_shelves(text, uuid, integer, integer),
   public.chaekdeung_followed_shelves(uuid),
   public.chaekdeung_create_recommendation(uuid, uuid, bigint, text), public.chaekdeung_decide_recommendation(bigint, uuid, text),
   public.chaekdeung_approve_spine_submission(bigint, uuid, text)

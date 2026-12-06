@@ -125,3 +125,16 @@ export async function findRandomShelfOwner(options: { viewerId: string | null; e
     }),
   );
 }
+// 책장 찾기: 주인의 닉네임 일부로 책장을 찾습니다(DB 함수 한 번). 정지된 회원·빈 책장은 함수가 빼 줍니다.
+export async function findShelvesByOwnerName(options: { query: string; viewerId: string | null; limit: number; preview: number }) {
+  return (
+    dataOf(
+      await getSupabase().rpc("chaekdeung_search_shelves", {
+        p_query: options.query,
+        p_viewer_id: options.viewerId,
+        p_limit: options.limit,
+        p_preview: options.preview,
+      }),
+    ) ?? []
+  );
+}

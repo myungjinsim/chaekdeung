@@ -188,6 +188,26 @@ async function main() {
     const fromShelf = await api("POST", "/api/shelf", tokens.b, { bookId, fromOwnerId: ids.a });
     check("남의 책장에서 본 책을 내 책장에 꽂으면 발견한 곳이 남는다", fromShelf.status === 201 && fromShelf.body.data.foundFrom?.name === "검증 회원A");
 
+    // ── 닉네임으로 책장 찾기 ─────────────────────────────────────────────────
+    console.log("\n[5-1] 닉네임으로 책장 찾기");
+    type FoundShelf = { ownerId: string; ownerName: string; bookCount: number; viewer: { followId: number | null; isOwner: boolean }; items: unknown[] };
+    const findShelves = async (q: string, token?: string) => api("GET", `/api/shelves?q=${encodeURIComponent(q)}`, token);
+    const foundShelves = await findShelves("증 회원");
+    const foundA = (foundShelves.body.data as FoundShelf[] | undefined)?.find((entry) => entry.ownerId === ids.a);
+    check(
+      "비회원이 닉네임의 일부로 책장을 찾는다(책 수와 앞쪽 책이 함께 오고, 책이 없는 책장과 이메일은 나오지 않는다)",
+      foundShelves.status === 200 &&
+        foundA?.ownerName === "검증 회원A" &&
+        foundA.bookCount === 1 &&
+        foundA.items.length === 1 &&
+        !(foundShelves.body.data as FoundShelf[]).some((entry) => entry.ownerId === ids.admin) &&
+        !JSON.stringify(foundShelves.body).includes("@example.com"),
+      `${foundShelves.body.data?.length}개`,
+    );
+    const foundByB = ((await findShelves("검증 회원A", tokens.b)).body.data as FoundShelf[]).find((entry) => entry.ownerId === ids.a);
+    check("로그인하고 찾으면 내가 팔로우 중인 책장인지 함께 온다", foundByB?.viewer.followId === follow.body.data.followId && foundByB?.viewer.isOwner === false);
+    check("검색어가 비었거나 20자를 넘으면 400, 이메일로는 찾을 수 없다", (await findShelves("  ")).status === 400 && (await findShelves("가".repeat(21))).status === 400 && (await findShelves("example.com")).body.data.length === 0);
+
     // ── 추천 → 책장 주인이 꽂기 (회원 간 승인) ───────────────────────────────
     console.log("\n[6] 책 추천 → 책장 주인이 꽂기 (회원 간 승인 트랜잭션)");
     const catalog = (await api("GET", "/api/books?limit=60")).body.data.items as { id: number; goodsNo: number; title: string; hasSpine: boolean }[];
@@ -277,6 +297,7 @@ async function main() {
         (await api("GET", `/api/books/${bookId}`)).body.data.reviewCount === countBefore - 1,
       `감상평 ${countBefore}편 → ${countBefore - 1}편`,
     );
+    check("정지된 회원의 책장은 책장 찾기에도 나오지 않는다", !((await findShelves("검증 회원")).body.data as FoundShelf[]).some((entry) => entry.ownerId === ids.b));
 
     // ── 요청 횟수 제한 ───────────────────────────────────────────────────────
     // 같은 검색어는 서버가 10분간 기억하므로, 이 반복은 예스24에 다시 요청하지 않습니다.

@@ -59,6 +59,7 @@ const publicRoutes = [
   "/api/reviews/popular",
   "/api/shelves/random",
   "/api/shelves/22222222-2222-4222-8222-222222222222",
+  "/api/shelves?q=%EC%B1%85",
 ];
 test.each(publicRoutes)("비회원도 %s 를 읽을 수 있다(토큰 검증 없이)", async (url) => {
   expect((await request(app).get(url)).status).toBe(200);
@@ -144,6 +145,20 @@ test("유효하지 않은 토큰은 401, 정지된 계정은 403, 인증 서버 
   client.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { status: 500, message: "down" } });
   expect((await request(app).get("/api/shelf").set("Authorization", "Bearer any")).status).toBe(503);
   expect(shelf.listMyShelf).not.toHaveBeenCalled();
+});
+
+test("책장 찾기는 비회원도 쓸 수 있고 검색어와 보는 사람을 서비스에 넘기며, 1분에 40번까지만 받는다", async () => {
+  jest.mocked(shelves.searchShelves).mockResolvedValue([]);
+  expect((await request(app).get("/api/shelves").query({ q: "명진" })).body).toEqual({ data: [] });
+  expect(shelves.searchShelves).toHaveBeenLastCalledWith("명진", undefined);
+  await request(app).get("/api/shelves").query({ q: "명진" }).set("Authorization", "Bearer member-token");
+  expect(shelves.searchShelves).toHaveBeenLastCalledWith("명진", expect.objectContaining({ id: profile.id }));
+  // 주소가 /random 이나 회원 ID로 읽히지 않는다
+  expect(shelves.getRandomShelf).not.toHaveBeenCalled();
+  expect(shelves.getSharedShelf).not.toHaveBeenCalled();
+  // 횟수는 로그인한 회원은 회원별로, 비회원은 접속한 곳별로 셉니다. 비회원으로 40번째까지는 되고 41번째에 막힙니다.
+  for (let count = 2; count <= 40; count++) expect((await request(app).get("/api/shelves?q=a")).status).toBe(200);
+  expect((await request(app).get("/api/shelves?q=a")).status).toBe(429);
 });
 
 // 실제 토큰과 같은 모양(JWT)으로, 가운데 조각에 회원 ID(sub)를 적어 만듭니다. 서버는 이 값을 믿지 않습니다.
