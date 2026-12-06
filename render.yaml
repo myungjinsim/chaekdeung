@@ -5,6 +5,8 @@ services:
     name: chaekdeung-api
     runtime: node
     plan: free
+    # DB(Supabase 서울)와 가까운 지역. 기존 서비스의 지역은 바꿀 수 없어, 지역을 바꿀 때는 서비스를 새로 만듭니다.
+    region: singapore
     rootDir: server
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
