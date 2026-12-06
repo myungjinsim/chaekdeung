@@ -3,11 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#ecebe6" />
+    <meta name="theme-color" content="#EFECE5" />
     <!-- 보고 있는 화면의 주소가 이미지 서버 등 다른 사이트로 전달되지 않게 합니다. -->
     <meta name="referrer" content="same-origin" />
-    <meta name="description" content="읽은 책에는 색이 들어오는 책장. 책등으로 남기는 독서 기록." />
-    <title>책등 — 책장 모양 독서 기록</title>
+    <meta name="description" content="다른 사람의 책장을 책등으로 구경하고, 읽을 책과 읽은 책을 내 책장에 꽂아 기록합니다. 다 읽은 책에는 실제 책등이 차오릅니다." />
+    <title>책등 | 책등으로 구경하는 책장, 책장 모양 독서 기록</title>
+    <!-- 링크를 공유했을 때 보이는 미리보기. %SITE_URL%은 빌드할 때 배포 주소로 바뀝니다(vite.config.js). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="책등" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:title" content="책등 | 책등으로 구경하는 책장" />
+    <meta property="og:description" content="다른 사람의 책장을 책등으로 구경하고, 읽을 책과 읽은 책을 내 책장에 꽂아 기록합니다." />
+    <meta property="og:image" content="%SITE_URL%/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="책등이 나란히 꽂힌 책장 화면" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23ecebe6'/%3E%3Crect x='6' y='5' width='6' height='22' fill='%23151515'/%3E%3Crect x='13' y='9' width='5' height='18' fill='%23d9432f'/%3E%3Crect x='19' y='7' width='7' height='20' fill='%232f6fde'/%3E%3C/svg%3E"

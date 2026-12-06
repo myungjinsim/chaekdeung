@@ -188,6 +188,7 @@ DATABASE_URL="postgresql://postgres.<project-ref>:<DB 비밀번호>@<호스트>:
 | `VITE_API_BASE_URL` | Render 주소 (끝에 `/` 없이) |
 | `VITE_SUPABASE_URL` | Supabase 프로젝트 주소 |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Publishable key |
+| `VITE_SITE_URL` (선택) | 화면의 배포 주소. 링크를 공유했을 때 보이는 미리보기 그림(`og.jpg`)의 주소에 씁니다. 적지 않으면 Vercel의 운영 주소가 들어갑니다 |
 
 `VITE_*` 값은 빌드할 때 화면 코드에 들어가므로, 값을 바꾸면 다시 배포해야 합니다. Vercel 주소가 정해지면 Render의 `CLIENT_URL`과 Supabase의 Site URL·Redirect URLs를 그 주소로 맞춥니다.
 
