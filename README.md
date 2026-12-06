@@ -52,7 +52,7 @@
 ```
 client/     화면 (Vercel에 배포)
 server/     API 서버 (Render에 배포)
-supabase/   schema.sql(표 10개·함수·RLS) · seed.sql(책 273권) · seed-books.json(예스24에서 받아 고정한 책 정보) · rls-verify.sql(권한 검증)
+supabase/   schema.sql(표 10개·함수·RLS) · seed.sql(책 258권) · seed-books.json(예스24에서 받아 고정한 책 정보) · bestsellers.json(받아 둔 베스트셀러 목록) · rls-verify.sql(권한 검증)
 local/      Docker 없이 로컬에서 Supabase 자리를 대신하는 개발용 묶음
 docs/       스펙.md · 구조요약.md · 설계.md · 보안.md · 스크린샷
 AGENTS.md   AI 도구에게 주는 작업 지침(CLAUDE.md는 이 파일을 가리킵니다)
@@ -81,7 +81,7 @@ cd client && npm install && npm run dev
 cd server && npm run demo:seed     # 로그인 정보는 server/.env.demo-accounts.local 에 저장됩니다(커밋 제외)
 ```
 
-예시 데이터는 책장 22개(책장마다 13~19권), 책 273권(책등 사진 있음 251권), 감상평 88편, 팔로우 38건, 대기 중 추천 10건, 대기 중 책등 제보 3건입니다. 책 정보는 `supabase/seed-books.json`에 고정되어 있어 이 명령은 예스24를 부르지 않습니다.
+예시 데이터는 책장 22개(책장마다 18~19권), 책 258권(책등 사진 있음 248권), 감상평 88편, 좋아요 250개, 팔로우 38건, 대기 중 추천 10건, 대기 중 책등 제보 3건, 모은 문장 3개입니다. 책은 예스24의 종합·분야별 베스트셀러(2026년 12월 6일 기준, 17개 분야)에서 단행본만 골랐고, 책장마다 취향을 살리는 스테디셀러를 두세 권씩 남겼습니다. 감상평은 책 내용을 말하지 않는 개인적인 소감으로만 썼고, 문장 예시는 저작권이 끝난 윤동주의 시구뿐입니다. 책 정보는 `supabase/seed-books.json`에 고정되어 있어 이 명령은 예스24를 부르지 않습니다.
 
 - 로컬 DB는 임베디드 PostgreSQL 17 + 실제 PostgREST + 이메일 로그인 대역(`local/auth.mjs`)입니다. 시작할 때마다 `supabase/schema.sql`과 `seed.sql`을 다시 적용합니다. 데이터를 지우고 새로 시작하려면 `cd local && npm run reset`.
 - Docker가 있다면 Supabase CLI(`supabase start`)로 띄우고 `server/.env`, `client/.env.local`에 그 주소와 키를 넣어도 됩니다.
@@ -130,7 +130,7 @@ cd client && npm run lint
 | 6주차 | Express 계층 구조 | `server/src/{routes,controllers,services,models}` (예스24 중계는 `server/src/yes24/`) |
 | | 테스트 | `server/tests/*` (jest + supertest + PGlite) |
 | | 배포 | `render.yaml`, `client/vercel.json`, 아래 "배포" |
-| 7주차 | Supabase 표와 시드 | `supabase/schema.sql`(표 10개), `supabase/seed.sql`(책 273권), `server/scripts/demo-plan.ts` · `seed-demo.ts`(예시 회원 22명) |
+| 7주차 | Supabase 표와 시드 | `supabase/schema.sql`(표 10개), `supabase/seed.sql`(책 258권), `server/scripts/demo-plan.ts` · `seed-demo.ts`(예시 회원 22명) |
 | 8주차 | 로그인 세 가지 | 이메일·Google·네이버(OIDC): `client/src/services/auth.js`, `SocialLoginButtons.jsx`, `AuthCallbackHandler.jsx`, `server/src/middleware/auth.middleware.ts`, `server/scripts/setup-naver-oidc.ts` |
 | | 권한 세 단계 | `docs/설계.md`의 권한 표 · `auth.middleware.ts`(`isAuthenticated`, `requireAdmin`) · `client/src/components/{ProtectedRoute,AdminRoute}.jsx` |
 | | RLS | `supabase/schema.sql` 4절(모든 표, 정책 31개) · 회원 요청을 요청자 토큰으로 보내는 `getUserSupabase` |
@@ -146,7 +146,7 @@ cd client && npm run lint
 ### 1. Supabase
 
 1. 새 프로젝트를 만듭니다.
-2. SQL Editor에서 `supabase/schema.sql` 전체를 붙여 넣어 실행하고, 이어서 `supabase/seed.sql`(책 273권)을 실행합니다. 두 파일 모두 여러 번 실행해도 됩니다.
+2. SQL Editor에서 `supabase/schema.sql` 전체를 붙여 넣어 실행하고, 이어서 `supabase/seed.sql`(책 258권)을 실행합니다. 두 파일 모두 여러 번 실행해도 됩니다.
 3. `supabase/rls-verify.sql`을 실행해 26항목의 `pass` 열이 모두 `true`인지 확인합니다(검사 데이터는 남지 않습니다).
 4. Authentication → Sign In / Providers → Email에서 **Confirm email을 끕니다**(따로 메일 서버를 붙이지 않으면 확인 메일이 가입자에게 가지 않습니다).
 5. Authentication → URL Configuration: Site URL은 Vercel 주소, Redirect URLs에 `https://<vercel-주소>/auth/callback`과 `http://localhost:5173/auth/callback`을 넣습니다.
@@ -222,6 +222,14 @@ DOTENV_CONFIG_PATH=.env.production.local npm run change-user-type -- <가입한 
 - 예시 계정의 이메일과 비밀번호는 `server/.env.demo-accounts.production.local`에 저장됩니다(예시 관리자 계정 포함). 이 명령은 예스24를 부르지 않습니다.
 - 예시 계정이 이미 있으면 `demo:seed`는 아무것도 바꾸지 않고 멈춥니다.
 - 예시 문장(윤동주 시집의 구절 3개)만 따로 넣으려면 `DOTENV_CONFIG_PATH=.env.production.local npm run demo:quotes`를 실행합니다. 이미 있으면 다시 넣지 않습니다.
+- **예시 데이터를 새 설계도로 바꿔 넣기**: 이미 예시 계정이 있는 DB에서는 `demo:reseed`를 씁니다. 예시 계정(설계도의 이메일 22개)의 책장·감상평·좋아요·팔로우·추천·제보·문장만 지우고 새로 넣으며, 계정과 비밀번호는 그대로 둡니다. 예시 계정이 아닌 회원의 계정·책장·감상평·문장과 그들이 꽂은 책은 건드리지 않고, 아무도 꽂지 않게 된 옛 책만 지웁니다(제보 승인으로 책등이 바뀐 책은 남김). 여러 번 실행해도 결과가 같습니다.
+
+  ```bash
+  DOTENV_CONFIG_PATH=.env.production.local npm run demo:reseed              # 미리 보기: 무엇을 지우고 넣을지만 출력
+  DOTENV_CONFIG_PATH=.env.production.local npm run demo:reseed -- --apply   # 실제로 바꿈: 표마다 전후 행 수와 "예시 계정이 아닌 회원의 데이터가 그대로"인지 출력
+  ```
+
+  예시 계정이 아닌 회원이 예시 감상평·문장에 누른 좋아요는 그 글이 새로 써지면서 함께 사라집니다(몇 개인지 실행 전에 알려 줍니다).
 
 ### 5. Google · 네이버 로그인 (선택)
 
@@ -232,13 +240,19 @@ DOTENV_CONFIG_PATH=.env.production.local npm run change-user-type -- <가입한 
 ### 배포한 뒤 확인할 것
 
 - `https://<render-주소>/health`, `https://<render-주소>/api/books?limit=1`이 답하는지.
-- 화면에서 가입 → 책 검색 → 꽂기. 배포한 서버에서 예스24가 요청을 막으면 검색 창에 "예스24에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."가 나오고, 이미 등록된 책(시드 273권)과 책장·감상평·추천은 그대로 쓸 수 있습니다.
+- 화면에서 가입 → 책 검색 → 꽂기. 배포한 서버에서 예스24가 요청을 막으면 검색 창에 "예스24에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."가 나오고, 이미 등록된 책(시드 258권)과 책장·감상평·추천은 그대로 쓸 수 있습니다.
 - `cd server && API_URL=https://<render-주소> DOTENV_CONFIG_PATH=.env.production.local npm run verify:flow`로 전체 흐름을 한 번에 확인할 수 있습니다. 임시 계정 3개로만 쓰고 끝나면 지우며, 승인 시험에 쓴 책은 원래 값으로 되돌리고 표마다 행 수가 시작 전과 같은지까지 확인합니다. 도는 1~2분 동안은 인기 목록 등에 검증용 글이 잠깐 보일 수 있으니 시연 중에는 돌리지 않습니다.
 
 ## 책 정보 출처
 
 책 정보와 표지·책등 이미지의 출처는 예스24(yes24.com)이며, 서버가 검색어와 상품번호로만 요청합니다. 과제 시연 범위를 넘어 공개 서비스로 운영하려면 예스24의 이용 조건을 확인해야 합니다.
-`supabase/seed.sql`과 `seed-books.json`은 `cd server && npm run seed:build`로 다시 만들 수 있습니다(요청 사이를 1.1초 이상 띄우고, 이미 받은 책은 다시 받지 않습니다).
+예시 책 목록은 세 단계로 다시 만들 수 있습니다(모두 `server` 폴더에서). 요청 사이를 1.1초 이상 띄우고, 이미 받은 목록과 책은 다시 받지 않습니다.
+
+```bash
+npm run seed:bestsellers   # 예스24 베스트셀러(종합 + 16개 분야)에서 단행본을 골라 supabase/bestsellers.json에 저장. 세트·굿즈·수험서·잡지·일력 등은 제외
+npm run seed:plan          # 회원 22명의 취향에 맞춰 책장·감상평·추천을 구성(scripts/demo-shelves.json). 예스24를 부르지 않음
+npm run seed:build         # supabase/seed.sql과 seed-books.json을 다시 씀
+```
 
 ## 폰트
 
