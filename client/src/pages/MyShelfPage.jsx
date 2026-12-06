@@ -134,6 +134,8 @@ export default function MyShelfPage() {
     );
 
   const empty = shelf.length === 0;
+  // 내가 모은 문장의 수(책마다 센 것을 더합니다). 숫자 줄에서 누르면 모은 문장 화면으로 갑니다.
+  const quoteCount = shelf.reduce((sum, item) => sum + (item.quoteCount ?? 0), 0);
   // 방금 가입한 회원은 이름부터 정합니다.
   const step = saved ?? firstStep(user, empty);
   if (step === "name") return <Navigate to="/welcome" replace />;
@@ -214,6 +216,7 @@ export default function MyShelfPage() {
               items={[
                 [counts.all, "권"],
                 ...(empty ? [] : [[counts.done, "다 읽음"], [counts.to_read, "읽을 책"]]),
+                ...(quoteCount > 0 ? [[quoteCount, "문장", false, "/my/quotes"]] : []),
                 ...(received.length ? [[received.length, "추천받은 책"]] : []),
               ]}
             />

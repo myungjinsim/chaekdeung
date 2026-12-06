@@ -89,6 +89,8 @@ export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy =
               [shelf.items.length, "권"],
               [done, "다 읽음"],
               [shelf.followerCount, "팔로워"],
+              // 모은 문장이 있으면 그 수를 보여 주고, 누르면 모은 문장 화면으로 갑니다.
+              ...(shelf.quoteCount > 0 ? [[shelf.quoteCount, "문장", false, `/shelf/${shelf.ownerId}/quotes`]] : []),
               ...(overlap > 0 ? [[overlap, "나와 겹치는 책", true]] : []),
             ]}
           />
@@ -136,7 +138,6 @@ export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy =
           onWithdraw: (item) => window.confirm("이 추천을 거둘까요?") && withdraw.mutate(item),
         }}
         note="책등에 마우스를 올리면 책이 뽑힙니다"
-        openNote="← → 로 책등 사이를 옮겨 다닐 수 있습니다"
         rightNote={rightNote}
       />
 

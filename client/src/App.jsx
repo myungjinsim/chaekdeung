@@ -18,6 +18,7 @@ import MyShelfPage from "./pages/MyShelfPage";
 import HomePage from "./pages/HomePage";
 import SharedShelfPage from "./pages/SharedShelfPage";
 import ShelfSearchPage from "./pages/ShelfSearchPage";
+import QuotesPage from "./pages/QuotesPage";
 import FollowingPage from "./pages/FollowingPage";
 import BooksPage from "./pages/BooksPage";
 import BookPage from "./pages/BookPage";
@@ -65,6 +66,7 @@ function App() {
             {/* 누구나 볼 수 있는 화면 */}
             <Route path="/" element={<HomePage />} />
             <Route path="/shelf/:userId" element={<SharedShelfPage />} />
+            <Route path="/shelf/:userId/quotes" element={<QuotesPage />} />
             <Route path="/shelves" element={<ShelfSearchPage />} />
             <Route path="/books" element={<BooksPage />} />
             <Route path="/book/:id" element={<BookPage />} />
@@ -87,6 +89,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+            <Route path="/my/quotes" element={<ProtectedRoute><QuotesPage mine /></ProtectedRoute>} />
             <Route path="/book/:id/spine" element={<ProtectedRoute><SpineSubmitPage /></ProtectedRoute>} />
             <Route path="/following" element={<ProtectedRoute><FollowingPage /></ProtectedRoute>} />
             <Route path="/activity" element={<ProtectedRoute><ActivityPage /></ProtectedRoute>} />

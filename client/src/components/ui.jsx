@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { Link } from "react-router-dom";
 import styled from "@emotion/styled";
 import theme from "../styles/theme";
 
@@ -173,6 +174,10 @@ const StatItem = styled.div`
   &[data-accent="true"] dd {
     color: var(--accent);
   }
+  /* 누르면 다른 화면으로 가는 항목(문장 N) */
+  &[data-link="true"] dt a:hover {
+    color: var(--ink);
+  }
   ${mobile} {
     width: auto;
     display: flex;
@@ -187,14 +192,14 @@ const StatItem = styled.div`
     }
   }
 `;
-// items: [값, 라벨, 강조 여부]
+// items: [값, 라벨, 강조 여부, 누르면 갈 주소(선택)]
 export function Stats({ items }) {
   return (
     <StatRow>
-      {items.map(([value, label, accent]) => (
-        <StatItem key={label} data-accent={Boolean(accent)}>
-          <dd>{value}</dd>
-          <dt>{label}</dt>
+      {items.map(([value, label, accent, to]) => (
+        <StatItem key={label} data-accent={Boolean(accent)} data-link={Boolean(to)}>
+          <dd>{to ? <Link to={to}>{value}</Link> : value}</dd>
+          <dt>{to ? <Link to={to}>{label} →</Link> : label}</dt>
         </StatItem>
       ))}
     </StatRow>
