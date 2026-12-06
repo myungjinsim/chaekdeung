@@ -85,6 +85,8 @@ export const theme = {
     textOffset: 47, // 선 아래에서 글자 가운데까지(선 아래 32px + 글자 높이의 절반)
     nameSize: 30, // "OO의 책장"
     brandSize: 22, // "책등"
+    pageSize: 18, // 여러 장으로 나눴을 때 이름 옆의 쪽 표시("1/2")
+    pageGap: 14, // 이름과 쪽 표시 사이
     maxSpine: 520, // 가장 높은 책등의 높이 한도(책이 적을 때 너무 커지지 않게)
     minScale: 0.6, // 한 줄에 다 세운 배율이 이보다 작아지면 선반을 한 줄 더 늘립니다
     maxRows: 5,

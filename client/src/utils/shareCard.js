@@ -26,7 +26,8 @@ function splitRows(widths, rows) {
   return groups.filter((group) => group.length > 0);
 }
 
-export function shareLayout(items) {
+// 책을 선반 줄에 나누고 배율을 정합니다. 한 장에 여러 줄로 그릴 때와 한 줄씩 여러 장으로 나눌 때가 이 결과를 함께 씁니다.
+function arrange(items) {
   const inner = C.width - C.side * 2;
   const base = items.map((item) => spineLayout(item.book));
   const tallest = Math.max(1, ...base.map((layout) => layout.height));
@@ -50,38 +51,66 @@ export function shareLayout(items) {
     scale *= 0.997;
     placed = at(scale);
   }
+  const lines = placed.map((layouts, row) => layouts.map((layout, order) => ({ item: items[groups[row][order]], layout })));
+  return { scale, lines };
+}
+const tallestOf = (line) => Math.max(0, ...line.map(({ layout }) => layout.height));
 
-  // 선반마다: 위 여백 → 책(아래 맞춤, 왼쪽부터) → 선반 선
+// 선반 한 줄을 그림 안의 자리로 옮깁니다: 위 여백 → 책(아래 맞춤, 왼쪽부터) → 선반 선. y는 이 줄이 시작하는 높이입니다.
+function placeLine(line, y, tallest) {
+  const lineY = y + C.top + tallest;
+  let x = C.side;
+  const books = line.map(({ item, layout }) => {
+    const spot = {
+      key: item.id,
+      x,
+      y: lineY - layout.height,
+      width: layout.width,
+      height: layout.height,
+      fontSize: layout.fontSize,
+      ink: layout.ink,
+      kind: kindOf(item),
+      book: item.book,
+    };
+    x += layout.width + S.gap;
+    return spot;
+  });
+  return { lineY, books };
+}
+
+// 그림 한 장: 책이 한 줄에 다 서지 않으면 선반을 여러 줄로 쌓습니다(그림이 세로로 길어집니다).
+export function shareLayout(items) {
+  const { scale, lines } = arrange(items);
   let y = 0;
-  const rows = placed.map((layouts, row) => {
-    const lineY = y + C.top + Math.max(0, ...layouts.map((layout) => layout.height));
-    let x = C.side;
-    const books = layouts.map((layout, order) => {
-      const item = items[groups[row][order]];
-      const spot = {
-        key: item.id,
-        x,
-        y: lineY - layout.height,
-        width: layout.width,
-        height: layout.height,
-        fontSize: layout.fontSize,
-        ink: layout.ink,
-        kind: kindOf(item),
-        book: item.book,
-      };
-      x += layout.width + S.gap;
-      return spot;
-    });
-    y = lineY + C.line;
-    return { lineY, books };
+  const rows = lines.map((line) => {
+    const row = placeLine(line, y, tallestOf(line));
+    y = row.lineY + C.line;
+    return row;
   });
   return { width: C.width, height: y + C.foot, scale, rows };
 }
 
-// 파일 이름: 책등_OO의책장.png (파일 이름에 쓸 수 없는 글자와 빈칸은 뺍니다)
-export function shareFileName(ownerName) {
+// 여러 장으로 나누기: 같은 줄 나누기 규칙으로 나눈 줄마다 한 줄짜리 그림 한 장을 만듭니다.
+// 장마다 책등 배율과 그림 크기가 같고, 두 장 이상이면 쪽 표시(1/2)가 붙습니다.
+export function sharePages(items) {
+  const { scale, lines } = arrange(items);
+  const tallest = Math.max(0, ...lines.map(tallestOf));
+  return lines.map((line, index) => {
+    const row = placeLine(line, 0, tallest);
+    return {
+      width: C.width,
+      height: row.lineY + C.line + C.foot,
+      scale,
+      rows: [row],
+      page: lines.length > 1 ? { number: index + 1, total: lines.length } : null,
+    };
+  });
+}
+
+// 파일 이름: 책등_OO의책장.png. 여러 장으로 나눴으면 책등_OO의책장_1.png, _2.png (파일 이름에 쓸 수 없는 글자와 빈칸은 뺍니다)
+export function shareFileName(ownerName, page = null) {
   const name = String(ownerName ?? "").replace(/[\\/:*?"<>|\s]/g, "");
-  return `책등_${name || "나"}의책장.png`;
+  return `책등_${name || "나"}의책장${page ? `_${page}` : ""}.png`;
 }
 
 // ── 여기부터는 브라우저에서만 씁니다 ─────────────────────────────────────────
@@ -152,32 +181,47 @@ export function drawShareCard(canvas, layout, ownerName, photos = new Map()) {
   context.textAlign = "left";
   context.fillStyle = color.ink;
   context.font = `400 ${C.nameSize}px ${font.title}`;
-  context.fillText(`${ownerName}의 책장`, C.side, textY);
+  const name = `${ownerName}의 책장`;
+  context.fillText(name, C.side, textY);
+  // 여러 장으로 나눈 그림에는 이름 옆에 작고 흐린 글자로 쪽 표시(1/2)를 붙입니다.
+  if (layout.page) {
+    const nameWidth = context.measureText(name).width;
+    context.fillStyle = color.muted;
+    context.font = `400 ${C.pageSize}px ${font.title}`;
+    context.fillText(`${layout.page.number}/${layout.page.total}`, C.side + nameWidth + C.pageGap, textY);
+  }
   context.textAlign = "right";
   context.fillStyle = color.muted;
   context.font = `400 ${C.brandSize}px ${font.title}`;
   context.fillText("책등", layout.width - C.side, textY);
 }
 
-// 내 책장을 그림으로 만들어 PNG(Blob)로 돌려줍니다.
-export async function renderShareCard(items, ownerName) {
-  const layout = shareLayout(items);
+// 내 책장을 그림으로 만들어 PNG로 돌려줍니다: [{ blob, page }]. split이면 한 줄씩 여러 장, 아니면 한 장(page는 null).
+export async function renderShareCards(items, ownerName, split = false) {
+  const layouts = split ? sharePages(items) : [shareLayout(items)];
   // 글꼴이 다 불러와진 뒤에 그립니다(그 전에 그리면 다른 글꼴로 그려집니다).
   if (document.fonts) {
-    const text = `${ownerName}의 책장 책등 ${items.map((item) => item.book.title).join("")}`;
+    const text = `${ownerName}의 책장 책등 0123456789/ ${items.map((item) => item.book.title).join("")}`;
     await Promise.all([
       document.fonts.load(`700 ${C.brandSize}px ${font.spine}`, text),
       document.fonts.load(`400 ${C.nameSize}px ${font.title}`, text),
     ]).catch(() => {});
     await document.fonts.ready;
   }
-  const spots = layout.rows.flatMap((row) => row.books).filter((spot) => spot.kind === "photo");
+  const spots = layouts.flatMap((layout) => layout.rows.flatMap((row) => row.books)).filter((spot) => spot.kind === "photo");
   const photos = new Map(await Promise.all(spots.map(async (spot) => [spot.key, await loadPhoto(spot.book.spineUrl)])));
-  const canvas = document.createElement("canvas");
-  drawShareCard(canvas, layout, ownerName, photos);
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("그림을 만들지 못했습니다."))), "image/png");
-  });
+  return Promise.all(
+    layouts.map((layout) => {
+      const canvas = document.createElement("canvas");
+      drawShareCard(canvas, layout, ownerName, photos);
+      return new Promise((resolve, reject) => {
+        canvas.toBlob(
+          (blob) => (blob ? resolve({ blob, page: layout.page?.number ?? null }) : reject(new Error("그림을 만들지 못했습니다."))),
+          "image/png",
+        );
+      });
+    }),
+  );
 }
 
 // 그림을 PNG 파일로 내려받습니다(휴대폰에서도 같은 방식이고, 미리보기 그림을 길게 눌러 저장할 수도 있습니다).

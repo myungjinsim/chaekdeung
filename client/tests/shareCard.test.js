@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import theme from "../src/styles/theme.js";
-import { shareFileName, shareLayout } from "../src/utils/shareCard.js";
+import { shareFileName, shareLayout, sharePages } from "../src/utils/shareCard.js";
 
 const C = theme.share;
 const INNER = C.width - C.side * 2;
@@ -87,8 +87,45 @@ test("빈 책장도 선반 한 줄이 그려진다", () => {
   assert.equal(layout.height, C.top + C.line + C.foot);
 });
 
+test("여러 장으로 나누면 줄마다 한 줄짜리 그림 한 장이 되고, 줄 나누기·배율은 한 장일 때와 같다", () => {
+  const items = shelfOf(60);
+  const one = shareLayout(items);
+  const pages = sharePages(items);
+  assert.equal(pages.length, one.rows.length);
+  pages.forEach((page, index) => {
+    assert.equal(page.rows.length, 1);
+    assert.equal(page.width, 1080);
+    assert.equal(page.scale, one.scale);
+    assert.deepEqual(page.page, { number: index + 1, total: pages.length });
+    // 같은 줄의 책이 같은 크기와 가로 자리로 선다(세로 자리만 그 장의 선반에 맞춘다)
+    const [row] = page.rows;
+    assert.deepEqual(
+      row.books.map((spot) => [spot.key, spot.x, spot.width, spot.height, spot.kind]),
+      one.rows[index].books.map((spot) => [spot.key, spot.x, spot.width, spot.height, spot.kind]),
+    );
+    row.books.forEach((spot) => assert.equal(spot.y + spot.height, row.lineY));
+  });
+  // 장마다 그림 크기가 같다: 모든 줄에서 가장 높은 책을 기준으로 위 여백 95px
+  const tallest = Math.max(...one.rows.flatMap((row) => row.books.map((spot) => spot.height)));
+  for (const page of pages) {
+    assert.equal(page.rows[0].lineY, C.top + tallest);
+    assert.equal(page.height, C.top + tallest + C.line + C.foot);
+  }
+});
+
+test("한 줄에 다 서는 책장은 나눠도 한 장이고 쪽 표시가 없다", () => {
+  const pages = sharePages(shelfOf(19));
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0].page, null);
+  assert.deepEqual(pages[0].rows, shareLayout(shelfOf(19)).rows);
+  assert.equal(pages[0].height, shareLayout(shelfOf(19)).height);
+});
+
 test("파일 이름은 '책등_OO의책장.png'이고 파일 이름에 쓸 수 없는 글자는 뺀다", () => {
   assert.equal(shareFileName("명진"), "책등_명진의책장.png");
   assert.equal(shareFileName("느린 책/갈피?"), "책등_느린책갈피의책장.png");
   assert.equal(shareFileName(""), "책등_나의책장.png");
+  // 여러 장으로 나눴으면 장 번호가 붙는다
+  assert.equal(shareFileName("명진", 1), "책등_명진의책장_1.png");
+  assert.equal(shareFileName("명진", 2), "책등_명진의책장_2.png");
 });
