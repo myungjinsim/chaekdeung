@@ -25,3 +25,7 @@ docs/design/
 
 # 내부 작업 일지(공개 저장소에는 올리지 않습니다. 채점에 필요한 내용은 README와 docs/설계.md에 있습니다)
 docs/작업보고.md
+
+# Supabase CLI가 연결한 프로젝트 정보를 적어 두는 폴더
+supabase/.temp/
+server/supabase/
