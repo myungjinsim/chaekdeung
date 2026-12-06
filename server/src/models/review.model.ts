@@ -69,6 +69,11 @@ export async function findPopularReviews(limit: number) {
 export async function findReviewById(id: number) {
   return dataOf(await getSupabase().from("reviews").select("*").eq("id", id).maybeSingle());
 }
+// 내가 쓴 감상평 전부(요청자의 토큰으로 읽습니다). 감상평은 내 책장에 꽂은 책에만 쓸 수 있으므로
+// "내 책장의 책들에 쓴 감상평"과 같은 묶음이고, 책 목록을 기다리지 않고 받을 수 있습니다.
+export function findReviewsOfUser(accessToken: string, userId: string) {
+  return getUserSupabase(accessToken).from("reviews").select("*").eq("user_id", userId);
+}
 // 내 책장의 책들에 내가 쓴 감상평(요청자의 토큰으로 읽습니다)
 export function findReviewsOfUserForBooks(accessToken: string, userId: string, bookIds: number[]) {
   return getUserSupabase(accessToken).from("reviews").select("*").eq("user_id", userId).in("book_id", bookIds);

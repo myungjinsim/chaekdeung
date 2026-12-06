@@ -439,6 +439,22 @@ returns uuid language sql volatile security invoker set search_path='' as $$
   limit 1;
 $$;
 
+-- [첫 화면] 무작위 책장 하나를 고르고 그 책장의 내용까지 한 번에 돌려줍니다.
+-- 서버가 "고르기"와 "책장 보기"를 따로 부르면 DB까지 두 번 오가므로, 한 번의 호출로 끝내려고 둔 함수입니다.
+-- 방금 본 책장을 빼면 고를 책장이 없을 때는 그 책장을 다시 돌려주고, 조건에 맞는 책장이 하나도 없으면 null입니다.
+create or replace function public.chaekdeung_random_shelf_view(
+  p_viewer_id uuid default null, p_exclude_owner_id uuid default null, p_min_books integer default 3)
+returns jsonb language sql volatile security invoker set search_path='' as $$
+  select public.chaekdeung_shelf_view(
+    coalesce(
+      public.chaekdeung_random_shelf(p_viewer_id, p_exclude_owner_id, p_min_books),
+      case when p_exclude_owner_id is not null
+           then public.chaekdeung_random_shelf(p_viewer_id, null, p_min_books) end
+    ),
+    p_viewer_id
+  );
+$$;
+
 -- [팔로우한 책장 모아 보기] 팔로우한 책장마다 한 줄(주인의 ID·닉네임과 책들). 정지된 회원의 책장은 빼고 돌려줍니다.
 create or replace function public.chaekdeung_followed_shelves(p_follower_id uuid)
 returns jsonb language sql stable security invoker set search_path='' as $$
@@ -842,6 +858,7 @@ revoke all on function
   public.chaekdeung_deactivate_account(uuid),
   public.chaekdeung_popular_books(integer), public.chaekdeung_book_stats(bigint[]),
   public.chaekdeung_shelf_view(uuid, uuid), public.chaekdeung_random_shelf(uuid, uuid, integer),
+  public.chaekdeung_random_shelf_view(uuid, uuid, integer),
   public.chaekdeung_followed_shelves(uuid),
   public.chaekdeung_create_recommendation(uuid, uuid, bigint, text), public.chaekdeung_decide_recommendation(bigint, uuid, text),
   public.chaekdeung_approve_spine_submission(bigint, uuid, text),
@@ -853,6 +870,7 @@ grant execute on function
   public.chaekdeung_deactivate_account(uuid),
   public.chaekdeung_popular_books(integer), public.chaekdeung_book_stats(bigint[]),
   public.chaekdeung_shelf_view(uuid, uuid), public.chaekdeung_random_shelf(uuid, uuid, integer),
+  public.chaekdeung_random_shelf_view(uuid, uuid, integer),
   public.chaekdeung_followed_shelves(uuid),
   public.chaekdeung_create_recommendation(uuid, uuid, bigint, text), public.chaekdeung_decide_recommendation(bigint, uuid, text),
   public.chaekdeung_approve_spine_submission(bigint, uuid, text)

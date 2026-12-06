@@ -146,6 +146,35 @@ test("유효하지 않은 토큰은 401, 정지된 계정은 403, 인증 서버 
   expect(shelf.listMyShelf).not.toHaveBeenCalled();
 });
 
+// 실제 토큰과 같은 모양(JWT)으로, 가운데 조각에 회원 ID(sub)를 적어 만듭니다. 서버는 이 값을 믿지 않습니다.
+const tokenClaiming = (sub: string) => `head.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.sign`;
+
+test("토큰 검증과 프로필 조회를 함께 보내고, 토큰에 적힌 ID가 검증된 ID와 같으면 프로필을 한 번만 읽는다", async () => {
+  const result = await request(app).get("/api/shelf").set("Authorization", `Bearer ${tokenClaiming(profile.id)}`);
+  expect(result.status).toBe(200);
+  expect(client.auth.getUser).toHaveBeenCalledTimes(1);
+  expect(profileQuery.eq).toHaveBeenCalledTimes(1);
+  expect(profileQuery.eq).toHaveBeenCalledWith("id", profile.id);
+});
+
+test("토큰에 남의 ID를 적어 보내도 그 프로필은 쓰지 않고, 검증된 ID의 프로필로 판단한다", async () => {
+  const someoneElse = "99999999-9999-4999-8999-999999999999";
+  profileQuery.maybeSingle
+    .mockResolvedValueOnce({ data: { ...profile, id: someoneElse, user_type: "admin" }, error: null }) // 미리 읽힌 남(관리자)의 프로필
+    .mockResolvedValueOnce({ data: profile, error: null }); // 검증된 회원(일반 회원)의 프로필
+  const result = await request(app).get("/api/users/all").set("Authorization", `Bearer ${tokenClaiming(someoneElse)}`);
+  expect(result.status).toBe(403);
+  expect(profileQuery.eq).toHaveBeenNthCalledWith(1, "id", someoneElse);
+  expect(profileQuery.eq).toHaveBeenNthCalledWith(2, "id", profile.id);
+});
+
+test("검증에 실패한 토큰은 프로필을 미리 읽었더라도 401이다", async () => {
+  client.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { status: 401, message: "bad jwt" } });
+  const result = await request(app).get("/api/shelf").set("Authorization", `Bearer ${tokenClaiming(profile.id)}`);
+  expect(result.status).toBe(401);
+  expect(shelf.listMyShelf).not.toHaveBeenCalled();
+});
+
 test("책 순서 바꾸기 주소는 책 한 권을 고치는 주소(/api/shelf/:id)로 읽히지 않는다", async () => {
   jest.mocked(shelf.reorderShelf).mockResolvedValue({ itemIds: [3, 1] });
   const result = await request(app).put("/api/shelf/order").set("Authorization", "Bearer member-token").send({ itemIds: [3, 1] });

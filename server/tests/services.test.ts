@@ -135,6 +135,17 @@ describe("책장", () => {
     await shelf.listMyShelf(actor, "member-token");
     expect(member.query.order).toHaveBeenNthCalledWith(1, "position");
   });
+  test("내 책장은 꽂은 책과 내 감상평을 함께 받고(서로 기다리지 않음), 감상평을 책에 붙여 돌려준다", async () => {
+    // 회원 토큰으로 읽는 두 조회(꽂은 책, 내 감상평)가 같은 목록을 돌려주도록 흉내 냅니다.
+    member.list.mockResolvedValue({ data: [{ ...itemRow, book_id: 7 }], error: null });
+    service.list.mockResolvedValue({ data: [bookRow], error: null });
+    const list = await shelf.listMyShelf(actor, "member-token");
+    expect(list).toHaveLength(1);
+    expect(list[0].book.id).toBe(7);
+    // shelf_items와 reviews를 책 목록을 기다리지 않고 요청한다(둘 다 회원 토큰, 본인 것만)
+    expect((member.client.from.mock.calls as unknown[][]).map((call) => call[0])).toEqual(["shelf_items", "reviews"]);
+    expect(member.query.in).not.toHaveBeenCalled();
+  });
   test("처음 꽂는 책은 서버가 예스24에서 읽은 값으로만 공용 목록에 넣는다(화면이 보낸 제목은 쓰지 않음)", async () => {
     service.query.maybeSingle.mockResolvedValue({ data: null, error: null });
     jest.mocked(yes24.loadBook).mockResolvedValue({ yes24_goods_no: 108422348, title: "채식주의자", color: "#537aba" });
@@ -234,29 +245,66 @@ describe("남의 책장", () => {
     expect(result.recommendations[0]).toMatchObject({ recommenderName: "추천한 사람", memo: null, mine: false });
     expect(JSON.stringify(result)).not.toMatch(/email|@/);
   });
-  test("무작위 책장은 본인과 방금 본 책장을 빼고 고르며, 그것뿐이면 다시 보여 주고, 없으면 null이다", async () => {
-    service.client.rpc
-      .mockResolvedValueOnce({ data: null, error: null }) // 방금 본 책장을 빼면 없음
-      .mockResolvedValueOnce({ data: null, error: null }); // 빼지 않아도 없음
-    expect(await shelves.getRandomShelf(otherId, actor)).toBeNull();
-    expect(service.client.rpc).toHaveBeenNthCalledWith(1, "chaekdeung_random_shelf", {
-      p_exclude_user_id: actor.id,
+  const shelfJson = {
+    owner_id: otherId,
+    owner_name: "책장 주인",
+    follower_count: 0,
+    viewer_follow_id: null,
+    items: [{ id: 1, status: "done", added_at: "", finished_at: "", book: bookRow, review: null, recommended_by_name: null }],
+    recommendations: [],
+  };
+  test("무작위 책장은 고르기와 책장 보기를 DB 함수 하나로 한 번에 받고, 없으면 null이다", async () => {
+    service.client.rpc.mockResolvedValueOnce({ data: shelfJson, error: null });
+    const result = await shelves.getRandomShelf(otherId, actor);
+    expect(result).toMatchObject({ ownerId: otherId, ownerName: "책장 주인", viewer: { isOwner: false, followId: null } });
+    expect(service.client.rpc).toHaveBeenCalledTimes(1);
+    // 본인 책장(보는 사람)과 방금 본 책장을 빼고 고르게 한다
+    expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_random_shelf_view", {
+      p_viewer_id: actor.id,
       p_exclude_owner_id: otherId,
       p_min_books: 3,
     });
-    expect(service.client.rpc).toHaveBeenNthCalledWith(2, "chaekdeung_random_shelf", {
-      p_exclude_user_id: actor.id,
-      p_exclude_owner_id: null,
-      p_min_books: 3,
-    });
+    service.client.rpc.mockResolvedValueOnce({ data: null, error: null });
+    expect(await shelves.getRandomShelf(undefined)).toBeNull();
     // 방금 본 책장으로 이상한 값이 와도 무시한다
     service.client.rpc.mockResolvedValue({ data: null, error: null });
     await shelves.getRandomShelf("'; drop table books; --");
-    expect(service.client.rpc).toHaveBeenLastCalledWith("chaekdeung_random_shelf", {
-      p_exclude_user_id: null,
+    expect(service.client.rpc).toHaveBeenLastCalledWith("chaekdeung_random_shelf_view", {
+      p_viewer_id: null,
       p_exclude_owner_id: null,
       p_min_books: 3,
     });
+  });
+  test("한 번에 받는 함수가 아직 없는 DB에서는 예전처럼 고른 뒤 따로 받고, 없다는 것을 5분간 기억한다", async () => {
+    const clock = jest.spyOn(Date, "now").mockReturnValue(1_000);
+    const missing = { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
+    service.client.rpc
+      .mockResolvedValueOnce(missing)
+      .mockResolvedValueOnce({ data: null, error: null }) // 방금 본 책장을 빼면 고를 책장이 없음
+      .mockResolvedValueOnce({ data: otherId, error: null }) // 빼지 않으면 그 책장
+      .mockResolvedValueOnce({ data: shelfJson, error: null });
+    expect(await shelves.getRandomShelf(otherId, actor)).toMatchObject({ ownerId: otherId });
+    expect(service.client.rpc.mock.calls.map((call) => call[0])).toEqual([
+      "chaekdeung_random_shelf_view",
+      "chaekdeung_random_shelf",
+      "chaekdeung_random_shelf",
+      "chaekdeung_shelf_view",
+    ]);
+    expect(service.client.rpc).toHaveBeenNthCalledWith(2, "chaekdeung_random_shelf", { p_exclude_user_id: actor.id, p_exclude_owner_id: otherId, p_min_books: 3 });
+    expect(service.client.rpc).toHaveBeenNthCalledWith(3, "chaekdeung_random_shelf", { p_exclude_user_id: actor.id, p_exclude_owner_id: null, p_min_books: 3 });
+    // 5분 안에는 없는 함수를 다시 부르지 않는다
+    service.client.rpc.mockClear();
+    service.client.rpc.mockResolvedValue({ data: null, error: null });
+    clock.mockReturnValue(1_000 + 4 * 60_000);
+    expect(await shelves.getRandomShelf(undefined)).toBeNull();
+    expect(service.client.rpc).toHaveBeenCalledTimes(1);
+    expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_random_shelf", expect.anything());
+    // 5분이 지나면 다시 한 번에 받기를 시도한다
+    service.client.rpc.mockClear();
+    clock.mockReturnValue(1_000 + 6 * 60_000);
+    await shelves.getRandomShelf(undefined);
+    expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_random_shelf_view", expect.anything());
+    clock.mockRestore();
   });
 });
 

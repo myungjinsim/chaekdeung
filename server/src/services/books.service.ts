@@ -41,9 +41,10 @@ export async function getPopularBooks(limit: unknown) {
 
 export async function getBookById(id: string) {
   const bookId = numericId(id);
-  const row = await books.findBookById(bookId);
+  // 책과 통계(꽂은 사람 수·감상평 수)는 서로 기다릴 필요가 없어 함께 받습니다.
+  const [row, stats] = await Promise.all([books.findBookById(bookId), books.findBookStats([bookId])]);
   if (!row) throw new HttpError(404, NOT_FOUND);
-  const book = Book.fromDatabase(row, (await books.findBookStats([bookId])).get(bookId) ?? null);
+  const book = Book.fromDatabase(row, stats.get(bookId) ?? null);
   // 책등 사진을 제보한 회원이 있으면 닉네임만 붙입니다("책등 사진: OO 님").
   if (row.spine_submitted_by) book.spineCreditName = await findName(row.spine_submitted_by);
   return book;

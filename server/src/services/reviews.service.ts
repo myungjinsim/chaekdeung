@@ -16,10 +16,14 @@ async function withAuthors(rows: ReviewRow[]) {
   const names = await findNames(rows.map((row) => row.user_id));
   return rows.map((row) => Review.fromDatabase(row, names.get(row.user_id)));
 }
-// 어떤 책에 대한 글인지 붙입니다.
-async function withBookInfo(list: Review[]) {
-  if (!list.length) return list;
-  const books = await findBookCards([...new Set(list.map((review) => review.bookId))]);
+// 글쓴이 이름과, 어떤 책에 대한 글인지를 함께 붙입니다.
+// 둘은 서로 기다릴 필요가 없어 동시에 받습니다(DB까지 한 번 덜 오갑니다).
+async function withAuthorsAndBooks(rows: ReviewRow[]) {
+  if (!rows.length) return [];
+  const [list, books] = await Promise.all([
+    withAuthors(rows),
+    findBookCards([...new Set(rows.map((row) => Number(row.book_id)))]),
+  ]);
   const byId = new Map(books.map((book) => [Number(book.id), book]));
   for (const review of list) {
     const book = byId.get(review.bookId);
@@ -38,14 +42,14 @@ async function withBookInfo(list: Review[]) {
 // 책 한 권에 모인 감상평(비회원도 읽을 수 있음). 좋아요 많은 순, 같으면 최신 순.
 // bookId 없이 부르면 최근 감상평을 책 정보와 함께 돌려줍니다(관리 화면에서 사용).
 export async function listReviews(bookId: unknown) {
-  if (bookId === undefined) return withBookInfo(await withAuthors(await reviews.findRecentReviews(100)));
+  if (bookId === undefined) return withAuthorsAndBooks(await reviews.findRecentReviews(100));
   if (typeof bookId !== "string") throw new HttpError(400, "bookId가 올바르지 않습니다.");
   return withAuthors(await reviews.findReviewsOfBook(numericId(bookId), 200));
 }
 
 // 인기 TOP: 좋아요가 많은 감상평. 어떤 책에 대한 글인지 함께 돌려줍니다.
 export async function getPopularReviews(limit: unknown) {
-  return withBookInfo(await withAuthors(await reviews.findPopularReviews(limitQuery(limit, 10, 50))));
+  return withAuthorsAndBooks(await reviews.findPopularReviews(limitQuery(limit, 10, 50)));
 }
 
 // 내가 좋아요를 누른 감상평 번호들(RLS: 본인 것만 읽힘)

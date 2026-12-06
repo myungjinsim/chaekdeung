@@ -89,7 +89,7 @@ cd server && npm run demo:seed     # 로그인 정보는 server/.env.demo-accoun
 ## 테스트
 
 ```bash
-cd server && npm test            # jest 219건 + PGlite SQL 40건
+cd server && npm test            # jest 224건 + PGlite SQL 41건
 cd server && npm run verify:flow # 띄워 둔 서버에 실제 요청 64건 (예스24 검색 포함)
 cd client && npm test            # 화면 계산 22건
 cd client && npm run lint
@@ -99,8 +99,8 @@ cd client && npm run lint
 
 | 무엇 | 결과 |
 | --- | --- |
-| 서버 (jest + supertest) | 219건 통과, 실패 0 |
-| DB (PGlite에 실제 SQL: 제약·RLS·승인 트랜잭션·순서 바꾸기) | 40건 통과, 실패 0 |
+| 서버 (jest + supertest) | 224건 통과, 실패 0 |
+| DB (PGlite에 실제 SQL: 제약·RLS·승인 트랜잭션·순서 바꾸기) | 41건 통과, 실패 0 |
 | 화면 계산 (책등 치수, 순서 바꾸기 자리 계산, 로그인 뒤 돌아갈 주소) | 22건 통과, 실패 0 |
 | 띄운 서버에 실제 요청 (가입부터 승인·정지까지, 예스24 검색 포함) | 64건 통과, 실패 0 |
 | 타입 검사 · lint · build | 오류 없음 |

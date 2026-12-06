@@ -97,7 +97,25 @@ export async function deleteShelfItemAs(accessToken: string, id: number) {
 export async function findShelfView(ownerId: string, viewerId: string | null) {
   return dataOf(await getSupabase().rpc("chaekdeung_shelf_view", { p_owner_id: ownerId, p_viewer_id: viewerId }));
 }
-// 무작위 책장 한 개의 주인. 조건에 맞는 책장이 없으면 null.
+// 첫 화면: 무작위 책장 한 개를 고르고 그 책장까지 한 번의 호출로 받습니다. 조건에 맞는 책장이 없으면 null.
+// DB에 이 함수가 아직 없으면(schema.sql을 다시 실행하기 전) undefined를 돌려주어, 서비스가 예전 방식
+// (고르기 → 책장 보기, 두 번 호출)으로 받게 합니다. 없다는 것은 5분간 기억해 매번 헛걸음하지 않습니다.
+const FUNCTION_NOT_FOUND = "PGRST202";
+let randomViewMissingUntil = 0;
+export async function findRandomShelfView(options: { viewerId: string | null; excludeOwnerId: string | null; minBooks: number }) {
+  if (Date.now() < randomViewMissingUntil) return undefined;
+  const result = await getSupabase().rpc("chaekdeung_random_shelf_view", {
+    p_viewer_id: options.viewerId,
+    p_exclude_owner_id: options.excludeOwnerId,
+    p_min_books: options.minBooks,
+  });
+  if (result.error?.code === FUNCTION_NOT_FOUND) {
+    randomViewMissingUntil = Date.now() + 5 * 60_000;
+    return undefined;
+  }
+  return dataOf(result);
+}
+// 무작위 책장 한 개의 주인. 조건에 맞는 책장이 없으면 null. (위 함수가 없는 DB에서만 씁니다.)
 export async function findRandomShelfOwner(options: { viewerId: string | null; excludeOwnerId: string | null; minBooks: number }) {
   return dataOf(
     await getSupabase().rpc("chaekdeung_random_shelf", {

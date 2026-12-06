@@ -184,6 +184,10 @@ export interface Database {
         Args: { p_exclude_user_id: string | null; p_exclude_owner_id: string | null; p_min_books: number };
         Returns: string | null;
       };
+      chaekdeung_random_shelf_view: {
+        Args: { p_viewer_id: string | null; p_exclude_owner_id: string | null; p_min_books: number };
+        Returns: SharedShelfJson | null;
+      };
       chaekdeung_followed_shelves: {
         Args: { p_follower_id: string };
         Returns: FollowedShelfJson[];

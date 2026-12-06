@@ -442,6 +442,35 @@ test("무작위 책장은 책이 3권 이상인 책장에서만 뽑으며, 본�
   }
   assert.equal(await pick(memberA, memberB), null);
 });
+test("무작위 책장을 한 번에 받는 함수: 고른 책장의 내용까지 돌려주고, 방금 본 책장뿐이면 그것을 다시 주며, 없으면 null이다", async () => {
+  const titles = await rowsOf<{ id: number }>("select id from public.books order by id limit 3");
+  for (const user of [memberA, memberB]) for (const { id } of titles) await shelve(user, id);
+  await db.query("insert into public.shelf_follows(follower_id, owner_id) values ($1,$2)", [memberA, memberB]);
+  await asService();
+  const view = async (viewer: string | null, lastSeen: string | null) =>
+    (await rowsOf<{ shelf: ShelfView | null }>("select public.chaekdeung_random_shelf_view($1,$2,3) as shelf", [viewer, lastSeen]))[0].shelf;
+  // 본인 책장과 방금 본 책장은 고르지 않고, 책장의 책·주인·팔로우 여부가 한 번에 온다
+  for (let index = 0; index < 10; index++) {
+    const shelf = (await view(memberA, null))!;
+    assert.equal(shelf.owner_id, memberB);
+    assert.equal(shelf.owner_name, "회원B");
+    assert.equal(shelf.items.length, 3);
+    assert.ok(shelf.viewer_follow_id !== null, "보는 사람이 팔로우한 책장이면 팔로우 번호가 함께 온다");
+    assert.equal((await view(null, memberA))!.owner_id, memberB);
+  }
+  // 방금 본 책장을 빼면 고를 책장이 없을 때는 그 책장을 다시 돌려준다
+  assert.equal((await view(memberA, memberB))!.owner_id, memberB);
+  // 조건에 맞는 책장이 하나도 없으면 null
+  await db.exec("reset role");
+  await db.query("select public.chaekdeung_set_user_active($1,false)", [memberB]);
+  await asService();
+  assert.equal(await view(memberA, null), null);
+  // 브라우저 역할은 이 함수를 부를 수 없다(서버 전용)
+  await actAs(memberA);
+  await assert.rejects(db.query("select public.chaekdeung_random_shelf_view($1,null,3)", [memberA]), { code: "42501" });
+  await actAs(null);
+  await assert.rejects(db.query("select public.chaekdeung_random_shelf_view(null,null,3)"), { code: "42501" });
+});
 
 // ---------------------------------------------------------------------------
 // 팔로우

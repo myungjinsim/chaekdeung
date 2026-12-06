@@ -2,11 +2,11 @@ import { dataOf, throwDatabaseError } from "../config/supabase";
 import Book, { bookExists, findBooksByIds } from "../models/book.model";
 import { findNames } from "../models/profile.model";
 import { findRecommendationCredits } from "../models/recommendation.model";
-import { findReviewsOfUserForBooks } from "../models/review.model";
+import { findReviewsOfUser, findReviewsOfUserForBooks } from "../models/review.model";
 import ShelfItem, * as shelfItems from "../models/shelfItem.model";
 import { shelfReview, type RecommendedBy } from "../models/shelfItem.model";
 import type { AppUser } from "../types/auth.types";
-import type { ShelfItemRow, ShelfStatus } from "../types/database.types";
+import type { ReviewRow, ShelfItemRow, ShelfStatus } from "../types/database.types";
 import HttpError from "../utils/httpError";
 import { numericId, objectBody } from "../utils/input";
 import { goodsNoField } from "../yes24";
@@ -26,13 +26,14 @@ function statusField(value: unknown, fallback?: ShelfStatus): ShelfStatus {
 }
 
 // 꽂은 책에 책 정보, 내 감상평, 추천 정보(누가·어떤 메모로)를 붙입니다. 본인 책장 전용입니다.
-async function withBooks(rows: ShelfItemRow[], userId: string, accessToken: string) {
+// 내 감상평을 이미 받아 두었으면(knownReviews) 다시 읽지 않습니다.
+async function withBooks(rows: ShelfItemRow[], userId: string, accessToken: string, knownReviews?: ReviewRow[]) {
   if (!rows.length) return [];
   const bookIds = rows.map((row) => Number(row.book_id));
   const recommendationIds = rows.flatMap((row) => (row.recommendation_id ? [Number(row.recommendation_id)] : []));
   const [books, reviews, recommendations] = await Promise.all([
     findBooksByIds(bookIds),
-    findReviewsOfUserForBooks(accessToken, userId, bookIds).then(dataOf),
+    knownReviews ?? findReviewsOfUserForBooks(accessToken, userId, bookIds).then(dataOf),
     recommendationIds.length ? findRecommendationCredits(accessToken, recommendationIds).then(dataOf) : [],
   ]);
   const bookById = new Map(books.map((row) => [Number(row.id), row]));
@@ -64,8 +65,13 @@ async function withBooks(rows: ShelfItemRow[], userId: string, accessToken: stri
 }
 
 export async function listMyShelf(user: AppUser, accessToken: string, status?: unknown) {
-  const rows = await shelfItems.findShelfItemsOf(accessToken, user.id, status === undefined ? undefined : statusField(status));
-  return withBooks(rows, user.id, accessToken);
+  const filter = status === undefined ? undefined : statusField(status);
+  // 꽂은 책과 내 감상평은 서로 기다릴 필요가 없어 함께 받습니다(DB까지 한 번 덜 오갑니다).
+  const [rows, reviews] = await Promise.all([
+    shelfItems.findShelfItemsOf(accessToken, user.id, filter),
+    findReviewsOfUser(accessToken, user.id).then(dataOf),
+  ]);
+  return withBooks(rows, user.id, accessToken, reviews ?? []);
 }
 
 // 책장에 꽂기. { goodsNo }(예스24 상품번호) 또는 { bookId }(이미 공용 목록에 있는 책)를 받습니다.
