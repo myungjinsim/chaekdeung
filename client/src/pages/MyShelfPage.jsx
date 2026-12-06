@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 import { useAuth } from "../contexts/AuthContext";
 import { messageOf, recommendationAPI, shelfAPI } from "../services/api";
 import Shelf from "../components/shelf/Shelf";
+import { ShelfWaiting } from "../components/shelf/ShelfSkeleton";
 import AddBookDrawer from "../components/AddBookDrawer";
 import {
   Actions,
@@ -128,9 +129,7 @@ export default function MyShelfPage() {
   if (isPending)
     return (
       <Screen>
-        <Notice role="status">책장을 가져오는 중...</Notice>
-        <Fill />
-        <Baseline />
+        <ShelfWaiting headLabel="내 책장" title={`${user.name}의 책장`} label="책장을 가져오는 중" />
       </Screen>
     );
 

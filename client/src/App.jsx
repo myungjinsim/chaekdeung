@@ -10,7 +10,8 @@ import Footer from "./components/Footer";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
 import AuthCallbackHandler from "./components/AuthCallbackHandler";
-import { Notice } from "./components/ui";
+import { Notice, Screen } from "./components/ui";
+import { ShelfWaiting } from "./components/shelf/ShelfSkeleton";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import MyShelfPage from "./pages/MyShelfPage";
@@ -70,7 +71,20 @@ function App() {
             <Route path="/register" element={<RegisterPage />} />
             {/* 로그인이 필요한 화면 */}
             <Route path="/welcome" element={<ProtectedRoute><WelcomePage /></ProtectedRoute>} />
-            <Route path="/my" element={<ProtectedRoute><MyShelfPage /></ProtectedRoute>} />
+            <Route
+              path="/my"
+              element={
+                <ProtectedRoute
+                  fallback={
+                    <Screen>
+                      <ShelfWaiting headLabel="내 책장" label="로그인 상태를 확인하는 중" />
+                    </Screen>
+                  }
+                >
+                  <MyShelfPage />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/book/:id/spine" element={<ProtectedRoute><SpineSubmitPage /></ProtectedRoute>} />
             <Route path="/following" element={<ProtectedRoute><FollowingPage /></ProtectedRoute>} />
             <Route path="/activity" element={<ProtectedRoute><ActivityPage /></ProtectedRoute>} />

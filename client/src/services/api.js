@@ -2,10 +2,18 @@ import axios from "axios";
 import { supabase } from "../config/supabase";
 import { apiUrl } from "../config/environment";
 
+// 무료 서버는 한동안 요청이 없으면 잠들고, 깨어나는 첫 요청은 1분 가까이 걸립니다.
+// 그 사이에 "연결하지 못했습니다"로 끊지 않도록 넉넉히 기다립니다.
+const WAIT_MS = 70000;
 // 로그인한 회원의 요청: Supabase 액세스 토큰을 Authorization 헤더에 실어 보냅니다.
-const api = axios.create({ baseURL: apiUrl, withCredentials: false, timeout: 15000 });
+const api = axios.create({ baseURL: apiUrl, withCredentials: false, timeout: WAIT_MS });
 // 비회원도 볼 수 있는 조회 전용 요청
-export const publicApi = axios.create({ baseURL: apiUrl, withCredentials: false, timeout: 15000 });
+export const publicApi = axios.create({ baseURL: apiUrl, withCredentials: false, timeout: WAIT_MS });
+
+// 화면이 열리자마자 서버를 한 번 불러 미리 깨워 둡니다. 결과는 쓰지 않고, 실패해도 조용히 넘어갑니다.
+export function wakeServer() {
+  fetch(`${apiUrl}/health`, { cache: "no-store" }).catch(() => undefined);
+}
 
 api.interceptors.request.use(async (config) => {
   // HTTP는 요청마다 따로이므로, 매 요청에 토큰을 제시하고 서버가 검증합니다.

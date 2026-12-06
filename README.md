@@ -14,7 +14,7 @@
 | 서버 코드 | [`server/`](https://github.com/myungjinsim/chaekdeung/tree/main/server) |
 
 화면과 서버를 한 저장소에 두었습니다. **화면 코드는 `client/`, 서버 코드는 `server/`** 에 있고, DB 스키마와 시드는 `supabase/`에 있습니다.
-서버는 무료 요금제라 한동안 요청이 없으면 잠듭니다. 처음 열 때 책장이 뜨기까지 수십 초 걸릴 수 있습니다.
+서버는 무료 요금제라 한동안 요청이 없으면 잠듭니다. 10분마다 깨워 두지만, 잠들어 있었다면 처음 열 때 책장이 뜨기까지 1분 가까이 걸릴 수 있습니다(그동안 화면에는 선반 모양의 자리 표시와 "서버를 깨우는 중입니다" 안내가 보입니다).
 
 ![첫 화면: 다른 사람의 책장 하나가 화면을 채웁니다](docs/screenshots/01-home.png)
 
@@ -180,7 +180,7 @@ DATABASE_URL="postgresql://postgres.<project-ref>:<DB 비밀번호>@<호스트>:
 | `NODE_ENV` | `production` |
 
 `PORT`는 Render가 넣어 주므로 적지 않습니다. 배포되면 `https://<render-주소>/health`가 `{"status":"ok"}`로 답합니다.
-무료 서버는 한동안 요청이 없으면 잠들어, 깨어나는 첫 요청이 수십 초 걸릴 수 있습니다.
+무료 서버는 한동안 요청이 없으면 잠들어, 깨어나는 첫 요청이 1분 가까이 걸릴 수 있습니다. 잠들지 않도록 `.github/workflows/keep-warm.yml`이 10분마다 `/health`를 부르고(저장소의 Actions가 켜져 있어야 합니다), 화면도 열리자마자 서버를 한 번 깨웁니다.
 
 ### 3. Vercel (화면)
 

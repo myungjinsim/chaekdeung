@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import styled from "@emotion/styled";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../contexts/AuthContext";
 import { messageOf, shelfAPI } from "../services/api";
 import ShelfView from "../components/ShelfView";
+import { ShelfWaiting } from "../components/shelf/ShelfSkeleton";
 import { TopBooks, TopReviews } from "../components/Tops";
 import { Baseline, ErrorText, Fill, Head, Label, Muted, Notice, Screen, TextButton, mobile } from "../components/ui";
 
@@ -38,25 +39,68 @@ const remember = (ownerId) => {
   }
 };
 
+// 미리 받아 둔 다음 책장의 책등 사진을 브라우저가 먼저 받아 두게 합니다(화면에 먼저 보일 앞쪽 몇 권만).
+const WARM_SPINES = 16;
+function warmSpines(shelf) {
+  if (!shelf || navigator.connection?.saveData) return;
+  for (const item of shelf.items.slice(0, WARM_SPINES)) if (item.book.hasSpine) new Image().src = item.book.spineUrl;
+}
+
 export default function HomePage() {
-  const { user, isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, sessionUserId } = useAuth();
+  const queryClient = useQueryClient();
+  // 누가 보는지는 브라우저의 세션만 읽으면 알 수 있습니다. 서버의 프로필 확인(loading)을 기다리지 않고 책장부터 받습니다.
+  const sessionChecked = sessionUserId !== undefined;
+  const viewer = sessionUserId ?? "guest";
   const [turn, setTurn] = useState(0);
-  const [exclude] = useState(lastSeen);
-  const [current, setCurrent] = useState(exclude);
-  const { data: shelf, isPending, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["random-shelf", turn, user?.id ?? "guest"],
+  // 방금 본 책장(주인의 ID). 같은 책장이 연달아 나오지 않게 다음 책장을 고를 때 뺍니다.
+  const seen = useRef(lastSeen());
+  // 미리 받아 둔 다음 책장: { after: 어느 책장 다음인지, viewer: 누가 볼 것인지, promise }
+  const upcoming = useRef(null);
+  const queryKey = ["random-shelf", turn, viewer];
+  const { data: shelf, isPending, isError, error, isFetching, isPlaceholderData } = useQuery({
+    queryKey,
     queryFn: async () => {
-      const picked = await shelfAPI.random(turn === 0 ? exclude : current);
+      const after = seen.current;
+      const ready = upcoming.current;
+      upcoming.current = null;
+      const prepared = ready && ready.after === after && ready.viewer === viewer ? await ready.promise : null;
+      const picked = prepared ?? (await shelfAPI.random(after));
       if (picked) {
         remember(picked.ownerId);
-        setCurrent(picked.ownerId);
+        seen.current = picked.ownerId;
       }
       return picked;
     },
-    enabled: !loading,
+    enabled: sessionChecked,
     staleTime: Infinity,
     gcTime: 0,
+    // '다른 책장 →'을 눌렀는데 다음 책장이 아직이면, 올 때까지 지금 책장을 그대로 둡니다(보는 사람이 바뀌면 비웁니다).
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === viewer ? previous : undefined),
   });
+  // 지금 책장이 뜨면 다음 책장 하나를 미리 받아 둡니다. '다른 책장 →'을 누르면 기다리지 않고 바뀝니다.
+  const shownOwnerId = shelf && !isPlaceholderData ? shelf.ownerId : null;
+  useEffect(() => {
+    if (!shownOwnerId) return;
+    if (upcoming.current?.after === shownOwnerId && upcoming.current.viewer === viewer) return;
+    const promise = shelfAPI
+      .random(shownOwnerId)
+      .then((next) => {
+        warmSpines(next);
+        return next;
+      })
+      .catch(() => null);
+    upcoming.current = { after: shownOwnerId, viewer, promise };
+  }, [shownOwnerId, viewer]);
+  // 팔로우하거나 책을 놓고 간 뒤에는 "같은 책장"을 다시 받아 바뀐 내용만 고칩니다(다른 책장으로 넘어가지 않도록).
+  const reload = async () => {
+    if (!shelf) return;
+    try {
+      queryClient.setQueryData(queryKey, await shelfAPI.byOwner(shelf.ownerId));
+    } catch {
+      /* 다시 받지 못하면 지금 보이는 내용을 그대로 둡니다. */
+    }
+  };
   const toTops = (
     <TextButton as="a" href="#tops" onClick={(event) => {
       event.preventDefault();
@@ -69,12 +113,8 @@ export default function HomePage() {
   return (
     <>
       <Screen>
-        {isPending || loading ? (
-          <>
-            <Notice role="status">책장을 고르는 중...</Notice>
-            <Fill />
-            <Baseline right={toTops} />
-          </>
+        {isPending ? (
+          <ShelfWaiting headLabel="지금 보는 책장" label="책장을 고르는 중" right={toTops} />
         ) : isError ? (
           <>
             <Notice as="div">
@@ -87,7 +127,7 @@ export default function HomePage() {
           <ShelfView
             shelf={shelf}
             variant="home"
-            onChanged={refetch}
+            onChanged={reload}
             onNext={() => setTurn((value) => value + 1)}
             nextBusy={isFetching}
             rightNote={toTops}

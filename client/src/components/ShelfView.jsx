@@ -110,8 +110,8 @@ export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy =
             )}
             {recommendButton}
             {variant === "home" && (
-              <Button type="button" $primary disabled={nextBusy} onClick={onNext}>
-                다른 책장 →
+              <Button type="button" $primary disabled={nextBusy} aria-busy={nextBusy} onClick={onNext}>
+                {nextBusy ? "고르는 중..." : "다른 책장 →"}
               </Button>
             )}
           </>

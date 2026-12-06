@@ -7,7 +7,7 @@ import React, {
   useCallback,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { userAPI } from "../services/api";
+import { shelfAPI, userAPI } from "../services/api";
 import { authService } from "../services/auth";
 import { supabase } from "../config/supabase";
 const AuthContext = createContext();
@@ -22,6 +22,10 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState("");
+  // 브라우저에 저장된 세션을 읽은 결과입니다. 서버가 프로필을 확인해 주기(loading) 전에 먼저 알 수 있어,
+  // 첫 화면의 책장처럼 "누가 보는지"만 알면 되는 요청을 기다리지 않고 보낼 때 씁니다.
+  //   undefined: 아직 읽는 중 · null: 비회원 · 문자열: 로그인한 회원의 ID
+  const [sessionUserId, setSessionUserId] = useState(undefined);
   const queryClient = useQueryClient();
   const checkAuthStatus = useCallback(async () => {
     const profile = await userAPI.me();
@@ -31,6 +35,7 @@ export const AuthProvider = ({ children }) => {
   }, []);
   useEffect(() => {
     if (!supabase) {
+      setSessionUserId(null);
       setLoading(false);
       return;
     }
@@ -44,12 +49,15 @@ export const AuthProvider = ({ children }) => {
         queryClient.clear();
         previousUserId = session?.user.id;
       }
+      setSessionUserId(session?.user.id ?? null);
       if (!session) {
         setUser(null);
         setLoading(false);
         return;
       }
       setLoading(true);
+      // 내 책장은 프로필 확인이 끝나기를 기다리지 않고 함께 받아 둡니다(내 책장 화면이 그만큼 빨리 뜹니다).
+      void queryClient.prefetchQuery({ queryKey: ["shelf"], queryFn: shelfAPI.mine });
       try {
         // 브라우저에 세션이 남아 있어도 그것만 믿지 않고, 서버가 토큰을 검증해 돌려준 프로필을 씁니다.
         const profile = await userAPI.me();
@@ -78,6 +86,7 @@ export const AuthProvider = ({ children }) => {
       if (!alive) return;
       if (error) {
         setAuthError(error.message);
+        setSessionUserId(null);
         setLoading(false);
         return;
       }
@@ -131,6 +140,7 @@ export const AuthProvider = ({ children }) => {
       value={{
         user,
         loading,
+        sessionUserId,
         authError,
         isAuthenticated: Boolean(user),
         login,

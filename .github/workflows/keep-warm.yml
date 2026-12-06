@@ -1,0 +1,20 @@
+# 서버 깨워 두기
+# Render 무료 서버는 15분쯤 요청이 없으면 잠들고, 깨어나는 첫 요청은 1분 가까이 걸립니다.
+# 10분마다 /health를 한 번 불러 잠들지 않게 합니다. 비밀값은 쓰지 않고, 실패해도 그냥 넘어갑니다.
+# (GitHub의 예약 실행은 몇 분씩 늦어질 수 있어, 화면도 열릴 때 서버를 한 번 깨웁니다: client/src/main.jsx)
+name: keep-warm
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 서버 /health 부르기
+        run: curl --silent --show-error --max-time 90 --output /dev/null --write-out "%{http_code} %{time_total}s\n" https://chaekdeung-api.onrender.com/health || true

@@ -70,7 +70,7 @@ export default function Spine({ book, layout, fill = 100, as = "button", style =
     <Button as={as} style={{ width: layout.width, height: layout.height, "--fill": `${fill}%`, ...style }} {...rest}>
       <Layer data-plate>{title}</Layer>
       <Layer data-fill aria-hidden="true" style={{ background: book.color, color: layout.ink }}>
-        {book.hasSpine ? <Photo src={book.spineUrl} alt="" loading="lazy" draggable="false" /> : title}
+        {book.hasSpine ? <Photo src={book.spineUrl} alt="" loading="lazy" decoding="async" draggable="false" /> : title}
       </Layer>
     </Button>
   );
