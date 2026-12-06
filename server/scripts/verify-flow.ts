@@ -281,20 +281,24 @@ async function main() {
     // ── 요청 횟수 제한 ───────────────────────────────────────────────────────
     // 같은 검색어는 서버가 10분간 기억하므로, 이 반복은 예스24에 다시 요청하지 않습니다.
     console.log("\n[9] 예스24 검색 횟수 제한");
-    let allowed = 1; // [3]에서 이미 한 번 검색했습니다.
-    let blockedAt = 0;
-    for (let attempt = 2; attempt <= 25 && !blockedAt; attempt++) {
+    // [3]의 첫 검색이 아직 1분 안이면 이 반복에서 19번, 1분이 지났으면(느린 서버) 20번까지 허용됩니다.
+    let allowed = 0;
+    let blocked = false;
+    for (let attempt = 1; attempt <= 25 && !blocked; attempt++) {
       const status = (await api("GET", `/api/books/search?q=${encodeURIComponent(SEARCH_QUERY)}`, tokens.a)).status;
       if (status === 200) allowed += 1;
-      else if (status === 429) blockedAt = attempt;
+      else if (status === 429) blocked = true;
     }
-    check("한 회원이 1분에 20번 넘게 검색하면 429로 막힌다", allowed === 20 && blockedAt === 21, `${allowed}번 허용, ${blockedAt}번째에 차단`);
+    check("한 회원이 1분에 20번 넘게 검색하면 429로 막힌다", blocked && (allowed === 19 || allowed === 20), `이 반복에서 ${allowed}번 허용된 뒤 차단`);
   } finally {
     // 이 실행에서 만든 계정을 지웁니다(책장·감상평·좋아요·팔로우·추천·제보는 함께 지워짐).
     for (const id of Object.values(ids)) await service.auth.admin.deleteUser(id).catch(() => undefined);
     // 승인으로 책에 붙인 시험용 책등 사진은 원래 값으로 되돌리고, 공개 저장소에 올라간 사진도 지웁니다.
     for (const [id, original] of booksToRestore) await service.from("books").update(original).eq("id", id);
-    for (const imagePath of publishedImages) await getSpineStorage().unpublish(imagePath).catch(() => undefined);
+    for (const imagePath of publishedImages) {
+      await getSpineStorage().unpublish(imagePath).catch(() => undefined);
+      await getSpineStorage().removePending(imagePath).catch(() => undefined);
+    }
     // 검색으로 새로 들어온 책은, 아무도 꽂거나 추천하지 않았을 때만 지웁니다.
     for (const id of addedBookIds) {
       const inUse =
