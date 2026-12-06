@@ -47,10 +47,11 @@ client/     화면 (Vercel에 배포)
 server/     API 서버 (Render에 배포)
 supabase/   schema.sql(표 8개·함수·RLS) · seed.sql(책 273권) · seed-books.json(예스24에서 받아 고정한 책 정보) · rls-verify.sql(권한 검증)
 local/      Docker 없이 로컬에서 Supabase 자리를 대신하는 개발용 묶음
-docs/       구조요약.md · 설계.md · 보안.md · 스크린샷
+docs/       스펙.md · 구조요약.md · 설계.md · 보안.md · 스크린샷
+AGENTS.md   AI 도구에게 주는 작업 지침(CLAUDE.md는 이 파일을 가리킵니다)
 ```
 
-구조를 빨리 보려면 [docs/구조요약.md](docs/구조요약.md), 설계 이유는 [docs/설계.md](docs/설계.md), 위험과 막은 방법은 [docs/보안.md](docs/보안.md)에 있습니다.
+무엇을 만드는지는 [docs/스펙.md](docs/스펙.md), 구조를 빨리 보려면 [docs/구조요약.md](docs/구조요약.md), 설계 이유는 [docs/설계.md](docs/설계.md), 위험과 막은 방법은 [docs/보안.md](docs/보안.md)에 있습니다.
 
 ## 로컬에서 실행하기
 
