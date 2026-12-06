@@ -8,7 +8,8 @@ export const theme = {
     muted: "#6F6B63",
     accent: "#DA4627", // 겹치는 책의 점과 숫자, 입력 커서에만
     hairline: "rgba(17, 17, 17, 0.14)", // 목록 사이의 가는 줄
-    plate: "#E2DFD7", // 안 읽은 책의 무채색 책등
+    plate: "#E2DFD7", // 안 읽은 책(읽을 책)의 무채색 책등
+    plateReading: "#D8CBAE", // 읽는 중인 책의 연한 모래색 책등(선·글자·크기는 무채색 판과 같음)
     plateLine: "rgba(17, 17, 17, 0.1)",
     plateInk: "#2B2A27",
     drawer: "#F6F4EE", // 오른쪽에서 나오는 창
@@ -71,6 +72,7 @@ export const theme = {
     ease: "cubic-bezier(0.22, 1, 0.36, 1)",
     hoverDelay: 180, // 스치기만 할 때는 펼치지 않도록 기다리는 시간
     fill: 1100, // 다 읽음으로 바뀔 때 책등이 차오르는 시간
+    plate: 600, // 읽을 책 ↔ 읽는 중으로 바뀔 때 판의 색이 바뀌는 시간
     wait: 1600, // 책장을 받는 동안 자리 표시가 한 번 흐려졌다 돌아오는 시간
     searchDelay: 300, // 책장 찾기: 이만큼 더 치지 않으면 찾기 시작합니다
     wakeNotice: 3000, // 이만큼 기다려도 책장이 오지 않으면 "서버를 깨우는 중"이라고 알립니다

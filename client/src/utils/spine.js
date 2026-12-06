@@ -24,6 +24,7 @@ export function inkOn(color) {
 }
 
 // 읽기 상태 → 책등 사진(또는 대표색)이 차오른 높이(%). 다 읽은 책만 채워집니다.
+// (읽을 책과 읽는 중은 판으로 보이고, 판의 색으로 둘을 가릅니다: 무채색 / 연한 모래색)
 export function fillOf(status) {
   return status === "to_read" || status === "reading" ? 0 : 100;
 }

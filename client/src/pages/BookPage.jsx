@@ -222,7 +222,7 @@ export default function BookPage() {
       </BackRow>
       <BookColumns>
         <Standing>
-          <BookVisual book={data} gray={gray} />
+          <BookVisual book={data} gray={gray} reading={mine?.status === "reading"} />
         </Standing>
 
         <Beside>

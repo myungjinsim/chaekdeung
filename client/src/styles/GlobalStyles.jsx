@@ -27,6 +27,7 @@ const styles = css`
     --accent: ${color.accent};
     --hairline: ${color.hairline};
     --plate: ${color.plate};
+    --plate-reading: ${color.plateReading};
     --plate-line: ${color.plateLine};
     --plate-ink: ${color.plateInk};
     --drawer: ${color.drawer};

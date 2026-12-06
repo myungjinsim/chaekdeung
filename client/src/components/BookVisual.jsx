@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import styled from "@emotion/styled";
 import theme from "../styles/theme";
 import { spineLayout } from "../utils/spine";
@@ -7,6 +7,7 @@ import Spine from "./shelf/Spine";
 
 // 선반 선 위에 선 책 한 권(책등 + 표지). 책 상세와 책등 사진 제보 화면이 함께 씁니다.
 //   gray  : 꽂아만 두고 안 읽은 책 — 책등은 무채색 판, 표지는 흑백
+//   reading : 그 가운데 읽는 중인 책 — 책등 판만 연한 모래색(표지는 그대로 흑백)
 //   plain : 표지 그림 대신 대표색 판에 제목만(책등 사진이 없는 책의 "만든 책등" 모습)
 //
 // 이 두 화면은 선반 선을 화면 아래에 고정하지 않습니다. 책을 맨 위에 두고 선을 책 바로 아래에 그어,
@@ -110,13 +111,16 @@ export function BookGhost() {
   );
 }
 
-export default function BookVisual({ book, gray = false, plain = false }) {
+export default function BookVisual({ book, gray = false, reading = false, plain = false }) {
   const scale = useShelfScale(S.detailHeightRatio);
   const narrow = Math.min((window.innerWidth - L.sideMobile * 2) / 440, 1);
   const layout = spineLayout(book, scale * narrow);
+  // 다 읽음으로 바뀌어 사진이 차오르는 동안에는 아래 판의 색을 그대로 둡니다.
+  const plateReading = useRef(gray && reading);
+  if (gray) plateReading.current = reading;
   return (
     <Wrap>
-      <Spine as="span" book={plain ? { ...book, hasSpine: false } : book} layout={layout} fill={gray ? 0 : 100} aria-hidden="true" />
+      <Spine as="span" book={plain ? { ...book, hasSpine: false } : book} layout={layout} fill={gray ? 0 : 100} reading={plateReading.current} aria-hidden="true" />
       <Cover data-gray={gray} style={{ width: layout.coverWidth, height: layout.height, background: book.color, color: layout.ink }}>
         {plain ? <strong>{book.title}</strong> : <img src={book.coverUrl} alt={`${book.title} 표지`} />}
       </Cover>

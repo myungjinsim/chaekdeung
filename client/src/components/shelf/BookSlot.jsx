@@ -1,4 +1,4 @@
-import React, { memo } from "react";
+import React, { useRef, memo } from "react";
 import styled from "@emotion/styled";
 import theme from "../../styles/theme";
 import { STATUS_LABEL, fillOf } from "../../utils/spine";
@@ -89,8 +89,12 @@ const OwnedDot = styled.i`
 function BookSlot({ slotKey, item, layout, x, mode, state, drag, describedBy, coverReady, owned, ownerName, busy, adding, onPress, onFocus, onStatusChange, onRemove, onAdd }) {
   const { book, status } = item;
   const isOpen = state === "open";
-  // 무채색 판(안 읽은 책)은 내 기록용이라 내 책장에서만 씁니다. 남의 책장은 모두 책등 사진으로 보여 줍니다.
+  // 판(읽을 책은 무채색, 읽는 중은 모래색)은 내 기록용이라 내 책장에서만 씁니다. 남의 책장은 모두 책등 사진으로 보여 줍니다.
   const fill = mode === "own" ? fillOf(status) : 100;
+  // 다 읽음으로 바뀌어 사진이 차오르는 동안에는 아래 판의 색을 그대로 둡니다(마지막으로 보이던 판의 색을 기억).
+  const plateReading = useRef(status === "reading");
+  if (status !== "done") plateReading.current = status === "reading";
+  const reading = mode === "own" && plateReading.current;
   const dot = owned && mode !== "own";
   return (
     <Slot
@@ -108,6 +112,7 @@ function BookSlot({ slotKey, item, layout, x, mode, state, drag, describedBy, co
           book={book}
           layout={layout}
           fill={fill}
+          reading={reading}
           aria-expanded={isOpen}
           aria-describedby={describedBy}
           aria-label={`${book.title}, ${book.author || "저자 미상"}, ${STATUS_LABEL[status] ?? ""}${dot ? ", 내 책장에도 있는 책" : ""}`}
