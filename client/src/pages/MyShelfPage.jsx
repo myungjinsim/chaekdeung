@@ -7,6 +7,7 @@ import { messageOf, recommendationAPI, shelfAPI } from "../services/api";
 import Shelf from "../components/shelf/Shelf";
 import { ShelfWaiting } from "../components/shelf/ShelfSkeleton";
 import AddBookDrawer from "../components/AddBookDrawer";
+import ShareShelfDrawer from "../components/ShareShelfDrawer";
 import {
   Actions,
   Baseline,
@@ -38,6 +39,8 @@ export default function MyShelfPage() {
   const [busyKey, setBusyKey] = useState(null);
   // 책 꽂기 창: null이면 닫힘, 문자열이면 그 검색어로 열림
   const [adding, setAdding] = useState(null);
+  // 책장 인증하기 창(내 책장을 그림 한 장으로 저장)
+  const [sharing, setSharing] = useState(false);
   const [saved, setSaved] = useState(() => savedStep(user));
   const [firstQuery, setFirstQuery] = useState("");
   const { data: shelf = [], isPending, isError, error } = useQuery({ queryKey: ["shelf"], queryFn: shelfAPI.mine });
@@ -226,6 +229,9 @@ export default function MyShelfPage() {
         actions={
           !empty && (
             <>
+              <Button type="button" onClick={() => setSharing(true)}>
+                책장 인증하기
+              </Button>
               <Button type="button" onClick={copyAddress}>
                 주소 복사
               </Button>
@@ -284,6 +290,7 @@ export default function MyShelfPage() {
         rightNote={empty ? "" : `${items.length}권`}
       />
       {adding !== null && <AddBookDrawer shelf={shelf} initialQuery={adding} onClose={() => setAdding(null)} />}
+      {sharing && <ShareShelfDrawer shelf={shelf} ownerName={user.name} onCopyAddress={copyAddress} onClose={() => setSharing(false)} />}
     </Screen>
   );
 }
