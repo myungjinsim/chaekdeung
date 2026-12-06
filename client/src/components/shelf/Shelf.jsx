@@ -5,6 +5,7 @@ import { pulledWidth, spineLayout } from "../../utils/spine";
 import useMedia, { PHONE_QUERY } from "../../utils/useMedia";
 import useShelfScale from "../../utils/useShelfScale";
 import { Ghosts, Muted, Strip } from "../ui";
+import BookSheet from "./BookSheet";
 import BookSlot from "./BookSlot";
 import RecommendPile, { PILE_WIDTH } from "./RecommendPile";
 import usePullOut, { coverIsReady } from "./usePullOut";
@@ -160,10 +161,11 @@ export default function Shelf({
       const key = keyOf(item);
       const layout = layouts.get(key);
       result.set(key, x);
-      x += layout.width + (key === openKey ? pulledWidth(layout) + S.tail : S.gap);
+      // 휴대폰에서는 책 옆으로 펼치지 않으므로(아래에서 창이 올라옴) 다른 책이 비켜나지 않습니다.
+      x += layout.width + (key === openKey && !isMobile ? pulledWidth(layout) + S.tail : S.gap);
     }
     return { positions: result, booksRight: shown.length ? x - S.gap : side };
-  }, [shown, layouts, openKey, side]);
+  }, [shown, layouts, openKey, side, isMobile]);
   const ghostWidth = ghosts && !items.length ? Math.round(232 * (scale / S.pxPerMm)) : 0;
   const contentRight = booksRight + ghostWidth;
   // 선반 위 안내와 추천 더미의 자리
@@ -192,7 +194,7 @@ export default function Shelf({
       const layout = layouts.get(openKey);
       if (!rail || !layout) return;
       const left = positions.get(openKey) - side;
-      const right = positions.get(openKey) + layout.width + pulledWidth(layout) + side;
+      const right = positions.get(openKey) + layout.width + (isMobile ? 0 : pulledWidth(layout)) + side;
       const behavior = reduceMotion ? "auto" : "smooth";
       if (right > rail.scrollLeft + rail.clientWidth) {
         rail.scrollTo({ left: Math.min(right - rail.clientWidth, left), behavior });
@@ -292,6 +294,7 @@ export default function Shelf({
                 mode={mode}
                 state={state}
                 drag={reorder.drag?.key === key ? reorder.drag.mode : null}
+                sheet={isMobile}
                 describedBy={canReorder ? hintId : undefined}
                 coverReady={state !== "closed" && coverIsReady(item.book.coverUrl)}
                 owned={Boolean(ownedBookIds?.has(item.book.id)) || added.has(item.book.id)}
@@ -324,6 +327,24 @@ export default function Shelf({
         </Row>
       </Rail>
       <Strip left={stripLeft} right={stripRight} />
+      {isMobile && openIndex >= 0 && (
+        <BookSheet
+          item={shown[openIndex]}
+          mode={mode}
+          layout={layouts.get(openKey)}
+          ownerName={ownerName}
+          owned={Boolean(ownedBookIds?.has(shown[openIndex].book.id)) || added.has(shown[openIndex].book.id)}
+          justAdded={added.has(shown[openIndex].book.id)}
+          busy={busyKey !== null && String(busyKey) === openKey}
+          adding={addingBookId === shown[openIndex].book.id}
+          onStatusChange={onStatusChange}
+          onRemove={onRemove}
+          onAdd={onAdd ? addToMine : null}
+          onPrev={openIndex > 0 ? () => pull.show(keyOf(shown[openIndex - 1])) : null}
+          onNext={openIndex < shown.length - 1 ? () => pull.show(keyOf(shown[openIndex + 1])) : null}
+          onClose={pull.close}
+        />
+      )}
       {canReorder && (
         <>
           <p id={hintId} className="sr-only">

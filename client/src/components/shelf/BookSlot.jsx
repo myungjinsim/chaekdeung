@@ -86,7 +86,8 @@ const OwnedDot = styled.i`
 
 // state: "closed"(꽂혀 있음) | "open"(뽑힘) | "closing"(들어가는 중)
 // drag : 순서를 바꾸려고 집힌 책이면 "pointer"(끄는 중) 또는 "keyboard", 아니면 null
-function BookSlot({ slotKey, item, layout, x, mode, state, drag, describedBy, coverReady, owned, ownerName, busy, adding, onPress, onFocus, onStatusChange, onRemove, onAdd }) {
+// sheet: 휴대폰에서는 책 옆으로 펼치지 않습니다(뽑은 책은 선반이 아래에서 올라오는 창으로 보여 줍니다).
+function BookSlot({ slotKey, item, layout, x, mode, state, drag, sheet = false, describedBy, coverReady, owned, ownerName, busy, adding, onPress, onFocus, onStatusChange, onRemove, onAdd }) {
   const { book, status } = item;
   const isOpen = state === "open";
   // 판(읽을 책은 무채색, 읽는 중은 모래색)은 내 기록용이라 내 책장에서만 씁니다. 남의 책장은 모두 책등 사진으로 보여 줍니다.
@@ -119,7 +120,7 @@ function BookSlot({ slotKey, item, layout, x, mode, state, drag, describedBy, co
           onClick={() => onPress(slotKey)}
           onFocus={(event) => onFocus(event, slotKey)}
         />
-        {state !== "closed" && (
+        {state !== "closed" && !sheet && (
           <PulledBook
             item={item}
             layout={layout}

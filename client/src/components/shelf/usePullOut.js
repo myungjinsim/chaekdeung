@@ -205,5 +205,6 @@ export default function usePullOut({ coverOf, openMs, railRef, enabled = true })
     if (enabled && event.target.matches(":focus-visible") && openKey !== key) open(key);
   };
 
-  return { openKey, closingKey, moving, railRef, railProps, press, focus, close: () => open(null), lock, hold, warm };
+  // show: 정한 책을 바로 뽑습니다(휴대폰 창의 "이전 책 / 다음 책").
+  return { openKey, closingKey, moving, railRef, railProps, press, focus, show: open, close: () => open(null), lock, hold, warm };
 }
