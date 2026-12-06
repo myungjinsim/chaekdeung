@@ -92,7 +92,7 @@ export const reviewAPI = {
 };
 
 export const recommendationAPI = {
-  // 남의 책장(ownerId)에 책(goodsNo)과 메모를 놓고 갑니다.
+  // 남의 책장(ownerId)에 책(goodsNo)을 메모와 함께 추천합니다.
   create: (payload) => api.post("/api/recommendations", payload).then(data),
   received: () => api.get("/api/recommendations/received").then(data),
   sent: () => api.get("/api/recommendations/sent").then(data),

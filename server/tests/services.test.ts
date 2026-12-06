@@ -227,7 +227,7 @@ describe("남의 책장", () => {
     await expect(shelves.getSharedShelf(otherId)).rejects.toMatchObject({ statusCode: 404, message: shelves.SHELF_NOT_FOUND });
     expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_shelf_view", { p_owner_id: otherId, p_viewer_id: null });
   });
-  test("책장 응답에는 주인의 ID와 닉네임만 있고, 남이 놓고 간 추천의 메모는 DB가 준 그대로(없으면 null)다", async () => {
+  test("책장 응답에는 주인의 ID와 닉네임만 있고, 남이 한 추천의 메모는 DB가 준 그대로(없으면 null)다", async () => {
     service.client.rpc.mockResolvedValue({
       data: {
         owner_id: otherId,
@@ -366,7 +366,7 @@ describe("추천(회원 간 승인)", () => {
       await expect(recommendations.createRecommendation(input, actor)).rejects.toMatchObject({ statusCode: 400 });
     expect(service.client.from).not.toHaveBeenCalled();
   });
-  test("자기 책장에는 놓을 수 없고(예스24를 부르기 전에 거절), 추천한 사람은 검증한 계정이다", async () => {
+  test("자기 책장에는 추천할 수 없고(예스24를 부르기 전에 거절), 추천한 사람은 검증한 계정이다", async () => {
     service.query.maybeSingle.mockResolvedValueOnce({ data: { id: actor.id }, error: null });
     await expect(recommendations.createRecommendation({ ownerId: actor.id, goodsNo: "108422348", memo: "메모" }, actor)).rejects.toMatchObject({ statusCode: 400 });
     expect(yes24.loadBook).not.toHaveBeenCalled();

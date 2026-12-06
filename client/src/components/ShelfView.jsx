@@ -9,7 +9,7 @@ import BookSearch, { SpineThumb } from "./BookSearch";
 import useMyShelf from "../utils/useMyShelf";
 import { Button, Drawer, Fill, Head, Label, Muted, Stack, Stats, TextButton, Textarea } from "./ui";
 
-// 남의 책장 한 개를 보여 주는 화면 조각입니다. 읽기 전용이고, 회원은 팔로우하거나 책을 놓고(추천하고) 갈 수 있습니다.
+// 남의 책장 한 개를 보여 주는 화면 조각입니다. 읽기 전용이고, 회원은 팔로우하거나 책을 추천하고 갈 수 있습니다.
 //   variant="home"  : 첫 화면의 무작위 책장 — 주 버튼은 '다른 책장 →'(onNext)
 //   variant="visit" : /shelf/<회원 ID> — 주 버튼은 '책 추천하고 가기'
 export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy = false, onChanged, rightNote = "" }) {
@@ -49,7 +49,7 @@ export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy =
   const recommend = useMutation({
     mutationFn: () => recommendationAPI.create({ ownerId: shelf.ownerId, goodsNo: picked.goodsNo, memo: memo.trim() }),
     onSuccess: () => {
-      toast.success("책을 놓고 갑니다. 책장 주인이 꽂을지 정합니다.");
+      toast.success("책을 추천했습니다. 책장 주인이 꽂을지 정합니다.");
       closeRecommend();
       queryClient.invalidateQueries({ queryKey: ["recommendations-sent"] });
       refresh();
@@ -131,7 +131,7 @@ export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy =
           items: shelf.recommendations ?? [],
           mode: "visitor",
           busy: withdraw.isPending,
-          onWithdraw: (item) => window.confirm("놓고 간 추천을 거둘까요?") && withdraw.mutate(item),
+          onWithdraw: (item) => window.confirm("이 추천을 거둘까요?") && withdraw.mutate(item),
         }}
         note="책등에 마우스를 올리면 책이 뽑힙니다"
         openNote="← → 로 책등 사이를 옮겨 다닐 수 있습니다"
@@ -139,17 +139,17 @@ export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy =
       />
 
       {recommending && (
-        <Drawer label={`${shelf.ownerName}의 책장에`} title="책 놓고 가기" onClose={closeRecommend}>
+        <Drawer label={`${shelf.ownerName}의 책장에`} title="책 추천하고 가기" onClose={closeRecommend}>
           {!picked ? (
             <BookSearch
               inputId={`recommend-search-${shelf.ownerId}`}
-              label="놓고 갈 책의 제목이나 저자"
+              label="추천할 책의 제목이나 저자"
               renderAction={(item) =>
                 onShelf.has(item.goodsNo) ? (
                   <Muted>이미 꽂힌 책</Muted>
                 ) : (
-                  <Button type="button" onClick={() => setPicked(item)} aria-label={`${item.title} 고르기`}>
-                    이 책 놓고 가기
+                  <Button type="button" onClick={() => setPicked(item)} aria-label={`${item.title} 추천하기`}>
+                    이 책 추천하기
                   </Button>
                 )
               }
@@ -190,7 +190,7 @@ export default function ShelfView({ shelf, variant = "visit", onNext, nextBusy =
               <Muted $small>{memo.trim().length} / 200</Muted>
               <div style={{ marginTop: 8 }}>
                 <Button type="submit" $primary disabled={!memo.trim() || recommend.isPending}>
-                  {recommend.isPending ? "놓는 중..." : "메모와 함께 놓고 가기"}
+                  {recommend.isPending ? "추천하는 중..." : "이 책 추천하기"}
                 </Button>
               </div>
               <Muted $small style={{ marginTop: 14 }}>

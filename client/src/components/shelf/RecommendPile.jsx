@@ -6,9 +6,9 @@ import { inkOn, metaLine, spineLayout } from "../../utils/spine";
 import { Actions, Button, Heading, Label, Muted, Quote, TextButton } from "../ui";
 
 // 추천받은 책: 아직 꽂힌 책이 아니므로 선반 오른쪽 끝, 선 위에 눕혀 쌓아 둡니다.
-// 쌓인 모습에는 책(대표색 + 제목)과 놓고 간 사람 이름만 보이고, 메모는 책을 눌렀을 때만 그 위에 뜹니다.
+// 쌓인 모습에는 책(대표색 + 제목)과 추천한 사람 이름만 보이고, 메모는 책을 눌렀을 때만 그 위에 뜹니다.
 //   mode="owner"   : 내 책장 — 메모를 읽고 '책장에 꽂기' 또는 '돌려보내기'를 고릅니다.
-//   mode="visitor" : 남의 책장 — 누가 놓고 갔는지만 보입니다. 내가 놓은 책은 메모가 보이고 거둘 수 있습니다.
+//   mode="visitor" : 남의 책장 — 누가 추천했는지만 보입니다. 내가 추천한 책은 메모가 보이고 거둘 수 있습니다.
 const { shelf: S, motion: M } = theme;
 const L = S.lying;
 export const PILE_WIDTH = S.infoWidth;
@@ -67,11 +67,11 @@ const lyingWidth = (book) => Math.round(Math.min(Math.max(spineLayout(book).heig
 export default function RecommendPile({ items, mode, openId, onToggle, busy = false, onShelve, onReturn, onWithdraw }) {
   const open = items.find((item) => item.id === openId);
   return (
-    <Wrap aria-label={mode === "owner" ? "추천받은 책" : "누군가 놓고 간 책"}>
+    <Wrap aria-label="추천받은 책">
       <div aria-live="polite">
         {open && (
           <Detail>
-            <Label style={{ letterSpacing: 0 }}>{open.mine ? "내가 놓고 간 책" : `${open.recommenderName} 님이 놓고 간 책`}</Label>
+            <Label style={{ letterSpacing: 0 }}>{open.mine ? "내가 추천한 책" : `${open.recommenderName} 님이 추천한 책`}</Label>
             <Heading as="strong">{open.book.title}</Heading>
             <Muted $small>{metaLine(open.book)}</Muted>
             {open.memo ? (
@@ -103,7 +103,7 @@ export default function RecommendPile({ items, mode, openId, onToggle, busy = fa
         )}
       </div>
       <Label style={{ textAlign: "right", letterSpacing: 0 }}>
-        {mode === "owner" ? "추천받은 책" : "놓고 간 책"} {items.length}
+        추천받은 책 {items.length}
       </Label>
       <Stack>
         {items.map((item) => (
@@ -111,12 +111,12 @@ export default function RecommendPile({ items, mode, openId, onToggle, busy = fa
             <Lying
               type="button"
               aria-expanded={openId === item.id}
-              aria-label={`${item.book.title}, ${item.mine ? "내가" : `${item.recommenderName} 님이`} 놓고 간 책`}
+              aria-label={`${item.book.title}, ${item.mine ? "내가" : `${item.recommenderName} 님이`} 추천한 책`}
               onClick={() => onToggle(openId === item.id ? null : item.id)}
               style={{ width: lyingWidth(item.book), background: item.book.color, color: inkOn(item.book.color) }}
             >
               <b>{item.book.title}</b>
-              <small>{item.mine ? "내가 놓음" : item.recommenderName}</small>
+              <small>{item.mine ? "내가 추천" : item.recommenderName}</small>
             </Lying>
           </li>
         ))}

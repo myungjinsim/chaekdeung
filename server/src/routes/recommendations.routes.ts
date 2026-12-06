@@ -6,7 +6,7 @@ import * as controller from "../controllers/recommendations.controller";
 export default function createRecommendationsRouter() {
   const router = Router();
   router.use(isAuthenticated);
-  // 추천 놓고 가기: 남의 책장에 글(메모)을 남기는 일이라 10분에 10번까지만 받습니다.
+  // 추천하기: 남의 책장에 글(메모)을 남기는 일이라 10분에 10번까지만 받습니다.
   router.post(
     "/",
     rateLimit({

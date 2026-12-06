@@ -92,7 +92,7 @@ export default function HomePage() {
       .catch(() => null);
     upcoming.current = { after: shownOwnerId, viewer, promise };
   }, [shownOwnerId, viewer]);
-  // 팔로우하거나 책을 놓고 간 뒤에는 "같은 책장"을 다시 받아 바뀐 내용만 고칩니다(다른 책장으로 넘어가지 않도록).
+  // 팔로우하거나 책을 추천한 뒤에는 "같은 책장"을 다시 받아 바뀐 내용만 고칩니다(다른 책장으로 넘어가지 않도록).
   const reload = async () => {
     if (!shelf) return;
     try {

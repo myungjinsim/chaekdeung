@@ -730,7 +730,7 @@ export const REVIEWS: Record<string, [book: string, rating: number, body: string
   ],
 };
 
-// 책장 옆에 놓고 간 추천: [놓고 간 사람, 책장 주인, 책, 메모, 주인이 이미 꽂기로 했는지]
+// 예시 추천: [추천한 사람, 책장 주인, 책, 메모, 주인이 이미 꽂기로 했는지]
 export const RECOMMENDATIONS: [
   from: string,
   owner: string,

@@ -193,14 +193,14 @@ async function main() {
     const catalog = (await api("GET", "/api/books?limit=60")).body.data.items as { id: number; goodsNo: number; title: string; hasSpine: boolean }[];
     const other = catalog.find((book) => book.id !== bookId && book.hasSpine)!;
     const memoMark = `메모-${run}`;
-    check("자기 책장에는 추천을 놓을 수 없다(400)", (await api("POST", "/api/recommendations", tokens.a, { ownerId: ids.a, goodsNo: other.goodsNo, memo: "내 책장" })).status === 400);
+    check("자기 책장에는 책을 추천할 수 없다(400)", (await api("POST", "/api/recommendations", tokens.a, { ownerId: ids.a, goodsNo: other.goodsNo, memo: "내 책장" })).status === 400);
     check("이미 그 책장에 꽂힌 책은 추천할 수 없다(409)", (await api("POST", "/api/recommendations", tokens.b, { ownerId: ids.a, goodsNo: found.goodsNo, memo: "이미 있음" })).status === 409);
     const recommendation = await api("POST", "/api/recommendations", tokens.b, { ownerId: ids.a, goodsNo: other.goodsNo, memo: `${memoMark} 이 책을 좋아하실 것 같아요.` });
-    check("남의 책장에 책과 메모를 놓고 간다", recommendation.status === 201 && recommendation.body.data.status === "pending", `'${other.title}'`);
+    check("남의 책장에 책을 메모와 함께 추천한다", recommendation.status === 201 && recommendation.body.data.status === "pending", `'${other.title}'`);
     check("같은 책을 대기 중에 다시 추천할 수 없다(409)", (await api("POST", "/api/recommendations", tokens.b, { ownerId: ids.a, goodsNo: other.goodsNo, memo: "또" })).status === 409);
     const visitorView = await api("GET", `/api/shelves/${ids.a}`);
     const lying = visitorView.body.data.recommendations[0];
-    check("방문자에게는 눕힌 책과 놓고 간 사람만 보이고 메모는 보이지 않는다", lying?.recommenderName === "검증 회원B" && lying.memo === null && !JSON.stringify(visitorView.body).includes(memoMark));
+    check("방문자에게는 눕힌 책과 추천한 사람만 보이고 메모는 보이지 않는다", lying?.recommenderName === "검증 회원B" && lying.memo === null && !JSON.stringify(visitorView.body).includes(memoMark));
     check("메모는 책장 주인이 읽는다", (await api("GET", "/api/recommendations/received", tokens.a)).body.data[0]?.memo.includes(memoMark));
     check("쓴 사람이나 관리자가 대신 꽂을 수 없다(403)", (await api("POST", `/api/recommendations/${recommendation.body.data.id}/shelve`, tokens.b)).status === 403 && (await api("POST", `/api/recommendations/${recommendation.body.data.id}/shelve`, tokens.admin)).status === 403);
     const shelved = await api("POST", `/api/recommendations/${recommendation.body.data.id}/shelve`, tokens.a);

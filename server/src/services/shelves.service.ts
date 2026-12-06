@@ -39,7 +39,7 @@ function toSharedShelf(data: SharedShelfJson, viewer?: AppUser) {
           item.recommended_by_name ? { name: item.recommended_by_name } : null,
         ),
     ),
-    // 책장에 놓여 있는 추천. 메모는 책장 주인과 쓴 사람이 볼 때만 들어 있습니다.
+    // 책장이 받은(결정을 기다리는) 추천. 메모는 책장 주인과 쓴 사람이 볼 때만 들어 있습니다.
     recommendations: data.recommendations.map((item) => ({
       id: Number(item.id),
       createdAt: item.created_at,

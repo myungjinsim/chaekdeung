@@ -20,7 +20,7 @@ import {
   mobile,
 } from "../components/ui";
 
-// 내가 보낸 것들: 남의 책장에 놓고 온 추천과, 올린 책등 사진 제보의 처리 상태를 봅니다.
+// 내가 보낸 것들: 남의 책장에 한 추천과, 올린 책등 사진 제보의 처리 상태를 봅니다.
 const Columns = styled.div`
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -69,7 +69,7 @@ export default function ActivityPage() {
       <Columns>
         <section aria-labelledby="sent-title">
           <Label id="sent-title" style={{ marginBottom: 10 }}>
-            내가 놓고 온 책
+            내가 추천한 책
           </Label>
           {sent.isPending && <Muted role="status">가져오는 중...</Muted>}
           {sent.isError && <ErrorText role="alert">{messageOf(sent.error)}</ErrorText>}

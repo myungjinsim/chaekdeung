@@ -9,7 +9,7 @@ import { goodsNoField } from "../yes24";
 import { ensureBookByGoodsNo } from "./books.service";
 import { resolveShelfOwner } from "./shelves.service";
 
-// 추천: 남의 책장에 책과 메모를 놓고 가고, 책장 주인이 꽂을지 돌려보낼지 정합니다.
+// 추천: 남의 책장에 책을 메모와 함께 추천하고, 책장 주인이 꽂을지 돌려보낼지 정합니다.
 const NOT_FOUND = "추천을 찾을 수 없습니다.";
 
 // 추천 행에 책과 닉네임을 붙여 화면용 모양으로 바꿉니다. 이 함수는 메모를 읽어도 되는 사람
@@ -40,7 +40,7 @@ async function present(rows: RecommendationRow[]) {
   });
 }
 
-// 남의 책장에 책 추천을 놓고 가기.
+// 남의 책장에 책 추천하기.
 // 대상 책장은 주인의 회원 ID로, 책은 예스24 상품번호로, 추천한 사람은 검증한 계정으로 정합니다.
 // 규칙(자기 책장 불가, 이미 꽂힌 책 불가, 대기 중 중복 불가, 대기 중 3권까지)은 DB 함수가 한꺼번에 검사합니다.
 export async function createRecommendation(body: unknown, user: AppUser) {
@@ -48,7 +48,7 @@ export async function createRecommendation(body: unknown, user: AppUser) {
   const memo = textField(input.memo, "memo", true, 200);
   const goodsNo = goodsNoField(input.goodsNo);
   const ownerId = await resolveShelfOwner(input.ownerId);
-  if (ownerId === user.id) throw new HttpError(400, "자기 책장에는 추천을 놓을 수 없습니다.");
+  if (ownerId === user.id) throw new HttpError(400, "자기 책장에는 책을 추천할 수 없습니다.");
   const book = await ensureBookByGoodsNo(goodsNo);
   const rows = await recommendations.createRecommendation({
     ownerId,
@@ -59,7 +59,7 @@ export async function createRecommendation(body: unknown, user: AppUser) {
   return (await present(rows))[0];
 }
 
-// 내 책장에 놓여 있는(결정을 기다리는) 추천. 요청자의 토큰으로 읽습니다(RLS: 책장 주인·쓴 사람만).
+// 내 책장이 받은(결정을 기다리는) 추천. 요청자의 토큰으로 읽습니다(RLS: 책장 주인·쓴 사람만).
 export async function listReceived(user: AppUser, accessToken: string) {
   return present(await recommendations.findPendingForOwner(accessToken, user.id));
 }

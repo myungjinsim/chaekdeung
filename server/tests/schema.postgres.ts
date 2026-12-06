@@ -525,7 +525,7 @@ test("추천: 자기 책장·이미 꽂힌 책·같은 책 중복은 안 되고,
   await recommend(memberB, memberA, books[2]);
   await recommend(memberB, memberA, books[3]);
   await assert.rejects(recommend(memberB, memberA, books[4]), /RECOMMENDATION_LIMIT/);
-  // 다른 회원은 같은 책장에 따로 3권까지 놓을 수 있다
+  // 다른 회원은 같은 책장에 따로 3권까지 추천할 수 있다
   assert.equal((await recommend(memberC, memberA, books[4])).status, "pending");
   // 메모는 1~200자여야 한다(표의 제약)
   await assert.rejects(recommend(memberA, memberB, books[5], "   "), { code: "23514" });
@@ -553,7 +553,7 @@ test("RLS: 추천 메모는 책장 주인과 쓴 사람만 읽고, 회원은 추
   await actAs(memberB);
   assert.equal(await affected("delete from public.recommendations where id=$1", [id]), 1, "쓴 사람은 대기 중일 때 거둘 수 있다");
 });
-test("남의 책장에서 방문자는 누가 놓고 갔는지만 보고, 메모는 주인과 쓴 사람에게만 담긴다", async () => {
+test("남의 책장에서 방문자는 누가 추천했는지만 보고, 메모는 주인과 쓴 사람에게만 담긴다", async () => {
   await recommend();
   const view = async (viewer: string | null) => (await shelfView(memberA, viewer))!.recommendations[0];
   assert.deepEqual(await view(null), { ...(await view(null)), recommender_name: "회원B", memo: null, mine: false });

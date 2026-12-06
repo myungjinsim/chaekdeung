@@ -41,7 +41,7 @@ export default function MyShelfPage() {
   const [saved, setSaved] = useState(() => savedStep(user));
   const [firstQuery, setFirstQuery] = useState("");
   const { data: shelf = [], isPending, isError, error } = useQuery({ queryKey: ["shelf"], queryFn: shelfAPI.mine });
-  // 다른 회원이 내 책장에 놓고 간 책(결정을 기다리는 추천)
+  // 다른 회원이 내 책장에 추천한 책(결정을 기다리는 추천)
   const { data: received = [] } = useQuery({ queryKey: ["recommendations-received"], queryFn: recommendationAPI.received });
 
   const counts = useMemo(() => {
@@ -267,7 +267,7 @@ export default function MyShelfPage() {
           busy: decide.isPending,
           onShelve: (item) => decide.mutate({ item, action: "shelve" }),
           onReturn: (item) =>
-            window.confirm(`${item.recommenderName} 님이 놓고 간 '${item.book.title}'을(를) 돌려보낼까요?`) &&
+            window.confirm(`${item.recommenderName} 님이 추천한 '${item.book.title}'을(를) 돌려보낼까요?`) &&
             decide.mutate({ item, action: "return" }),
         }}
         note={

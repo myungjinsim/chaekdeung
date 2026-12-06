@@ -131,7 +131,7 @@ begin
     reset role;
     perform public.chaekdeung_set_user_active(member_a, true);
 
-    -- 6) 추천: B가 A의 책장에 놓고, 메모는 제3자(관리자가 아닌 다른 회원)에게 보이지 않으며, 결정은 A만
+    -- 6) 추천: B가 A의 책장에 책을 추천하고, 메모는 제3자(관리자가 아닌 다른 회원)에게 보이지 않으며, 결정은 A만
     select id into rec from public.chaekdeung_create_recommendation(member_a, member_b,
       (select id from public.books where id not in (book, bare_book) order by id limit 1), 'RLS 검증 메모');
     begin

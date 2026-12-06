@@ -1,6 +1,6 @@
 import { dataOf, getSupabase, getUserSupabase } from "../config/supabase";
 
-// recommendations 표: 남의 책장에 놓고 간 책 추천(메모 포함). 이 파일은 DB 질의만 합니다.
+// recommendations 표: 남의 책장에 한 책 추천(메모 포함). 이 파일은 DB 질의만 합니다.
 // 메모는 책장 주인과 쓴 사람만 읽을 수 있어, 회원의 요청은 그 회원의 토큰으로 읽습니다(RLS).
 
 // 추천 놓기와 주인의 결정은 DB 함수 한 번(=한 트랜잭션)으로 처리합니다. 규칙 검사도 함수 안에 있습니다.
@@ -23,7 +23,7 @@ export async function decideRecommendation(id: number, ownerId: string, action: 
     ) ?? []
   );
 }
-// 내 책장에 놓여 있는(결정을 기다리는) 추천
+// 내 책장이 받은(결정을 기다리는) 추천
 export async function findPendingForOwner(accessToken: string, ownerId: string) {
   return (
     dataOf(
@@ -36,7 +36,7 @@ export async function findPendingForOwner(accessToken: string, ownerId: string) 
     ) ?? []
   );
 }
-// 내가 놓고 온 추천
+// 내가 한 추천
 export async function findSentBy(accessToken: string, recommenderId: string) {
   return (
     dataOf(

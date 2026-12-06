@@ -10,7 +10,7 @@ import Spine from "../../components/shelf/Spine";
 import { Actions, Button, Muted, Stack, TextButton, mobile } from "../../components/ui";
 import { Status, TabBody, day, useFail } from "./parts";
 
-// 책등 제보 탭: 지금 보이는 "만든 책등"과 제보된 사진을 나란히 놓고 승인하거나 반려합니다.
+// 책등 제보 탭: 지금 보이는 "만든 책등"과 제보된 사진을 나란히 두고 승인하거나 반려합니다.
 const { size } = theme;
 const SPINE = { width: 44, height: 300 };
 

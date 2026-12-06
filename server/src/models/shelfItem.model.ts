@@ -93,7 +93,7 @@ export async function deleteShelfItemAs(accessToken: string, id: number) {
     dataOf(await getUserSupabase(accessToken).from("shelf_items").delete().eq("id", id).select("id").maybeSingle()),
   );
 }
-// 남의 책장 보기: DB 함수가 책·감상평·팔로워 수·놓여 있는 추천을 한 번에 돌려줍니다. 없는 책장이면 null.
+// 남의 책장 보기: DB 함수가 책·감상평·팔로워 수·받은 추천을 한 번에 돌려줍니다. 없는 책장이면 null.
 export async function findShelfView(ownerId: string, viewerId: string | null) {
   return dataOf(await getSupabase().rpc("chaekdeung_shelf_view", { p_owner_id: ownerId, p_viewer_id: viewerId }));
 }

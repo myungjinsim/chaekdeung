@@ -89,13 +89,13 @@ export function throwDatabaseError(error: {
   if (error.message.includes("RECOMMENDATION_NOT_PENDING"))
     throw new HttpError(409, "이미 결정한 추천입니다.");
   if (error.message.includes("SELF_RECOMMENDATION"))
-    throw new HttpError(400, "자기 책장에는 추천을 놓을 수 없습니다.");
+    throw new HttpError(400, "자기 책장에는 책을 추천할 수 없습니다.");
   if (error.message.includes("ALREADY_ON_SHELF"))
     throw new HttpError(409, "이미 이 책장에 꽂혀 있는 책입니다.");
   if (error.message.includes("DUPLICATE_RECOMMENDATION"))
     throw new HttpError(409, "이 책은 이미 추천해 두었습니다. 책장 주인의 결정을 기다려 주세요.");
   if (error.message.includes("RECOMMENDATION_LIMIT"))
-    throw new HttpError(409, "한 책장에는 결정을 기다리는 추천을 3권까지만 놓을 수 있습니다.");
+    throw new HttpError(409, "한 책장에는 결정을 기다리는 추천을 3권까지만 할 수 있습니다.");
   if (error.message.includes("NOT_OWN_SHELF_ITEM"))
     throw new HttpError(403, "본인 책장의 책만 옮길 수 있습니다.");
   if (error.message.includes("SHELF_ORDER_MISMATCH"))

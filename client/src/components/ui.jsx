@@ -468,7 +468,7 @@ const PanelFoot = styled.div`
     padding-bottom: 24px;
   }
 `;
-// 오른쪽에서 나오는 창(책 꽂기, 책 놓고 가기). Esc나 바깥을 누르면 닫힙니다.
+// 오른쪽에서 나오는 창(책 꽂기, 책 추천하고 가기). Esc나 바깥을 누르면 닫힙니다.
 export function Drawer({ label, title, onClose, footer = null, children }) {
   useEffect(() => {
     const onKey = (event) => event.key === "Escape" && onClose();
