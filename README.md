@@ -130,21 +130,31 @@ cd client && npm run lint
 
 ## 배포
 
-순서: Supabase → Render(서버) → Vercel(화면) → 로그인 공급자.
+순서: Supabase → Render(서버) → Vercel(화면) → 예시 데이터와 관리자 → (선택) Google·네이버 로그인.
 
 화면과 서버가 한 저장소에 있으므로 **Render와 Vercel 양쪽에서 Root Directory를 꼭 지정해야 합니다**(Render는 `server`, Vercel은 `client`). 지정하지 않으면 저장소 맨 위에서 빌드하려다 실패합니다.
 
 ### 1. Supabase
 
-1. 새 프로젝트를 만들고 SQL Editor에서 `supabase/schema.sql`, 이어서 `supabase/seed.sql`을 실행합니다.
-2. `supabase/rls-verify.sql`을 실행해 `pass` 열이 모두 `true`인지 확인합니다(검사 데이터는 남지 않습니다).
-3. Authentication → Sign In / Providers → Email에서 **Confirm email을 끕니다**(따로 메일 서버를 붙이지 않으면 확인 메일이 가입자에게 가지 않습니다).
-4. Authentication → URL Configuration: Site URL은 Vercel 주소, Redirect URLs에 `https://<vercel-주소>/auth/callback`과 `http://localhost:5173/auth/callback`을 넣습니다.
-5. Storage에 `spine-submissions`(비공개), `spines`(공개) 버킷이 생겼는지 확인합니다(schema.sql이 만듭니다).
+1. 새 프로젝트를 만듭니다.
+2. SQL Editor에서 `supabase/schema.sql` 전체를 붙여 넣어 실행하고, 이어서 `supabase/seed.sql`(책 273권)을 실행합니다. 두 파일 모두 여러 번 실행해도 됩니다.
+3. `supabase/rls-verify.sql`을 실행해 23항목의 `pass` 열이 모두 `true`인지 확인합니다(검사 데이터는 남지 않습니다).
+4. Authentication → Sign In / Providers → Email에서 **Confirm email을 끕니다**(따로 메일 서버를 붙이지 않으면 확인 메일이 가입자에게 가지 않습니다).
+5. Authentication → URL Configuration: Site URL은 Vercel 주소, Redirect URLs에 `https://<vercel-주소>/auth/callback`과 `http://localhost:5173/auth/callback`을 넣습니다.
+6. Storage에 `spine-submissions`(비공개), `spines`(공개) 버킷이 생겼는지 확인합니다(schema.sql 6절이 만듭니다. 따로 만들 필요가 없습니다).
+7. Project Settings → API Keys에서 프로젝트 주소, Publishable key, Secret key를 적어 둡니다(옛 이름으로는 anon key, service_role key이고 그 값을 넣어도 됩니다).
+
+SQL Editor 대신 명령으로 실행할 수도 있습니다. Connect → Session pooler의 연결 문자열(DB 비밀번호 포함)이 필요합니다.
+
+```bash
+cd local && npm install
+DATABASE_URL="postgresql://postgres.<project-ref>:<DB 비밀번호>@<호스트>:5432/postgres" \
+  node apply-sql.mjs ../supabase/schema.sql ../supabase/seed.sql ../supabase/rls-verify.sql
+```
 
 ### 2. Render (서버)
 
-저장소를 연결해 `render.yaml`(Blueprint)로 만들거나, 직접 만들 때는 아래 값을 씁니다.
+저장소를 연결해 `render.yaml`(New → Blueprint)로 만들거나, 직접 만들 때는 아래 값을 씁니다.
 
 | 항목 | 값 |
 | --- | --- |
@@ -155,33 +165,64 @@ cd client && npm run lint
 
 | 환경 변수 | 값 |
 | --- | --- |
-| `SUPABASE_URL` | Supabase 프로젝트 주소 |
-| `SUPABASE_SECRET_KEY` | Secret key (서버 전용) |
-| `SUPABASE_PUBLISHABLE_KEY` | Publishable key |
-| `CLIENT_URL` | Vercel 주소 |
+| `SUPABASE_URL` | Supabase 프로젝트 주소 (`https://<project-ref>.supabase.co`) |
+| `SUPABASE_SECRET_KEY` | Secret key (서버 전용. 화면에는 넣지 않습니다) |
+| `SUPABASE_PUBLISHABLE_KEY` | Publishable key (회원 권한·방문자 권한 요청에 씁니다. 꼭 필요합니다) |
+| `CLIENT_URL` | Vercel 주소 (끝에 `/` 없이. 여러 개면 쉼표로). 이 주소에서 온 요청만 받습니다 |
 | `STORAGE_DRIVER` | `supabase` |
 | `NODE_ENV` | `production` |
 
-첫 관리자는 가입한 뒤 서버 폴더에서 `npm run change-user-type -- <이메일> admin`으로 지정합니다(`.env`에 위 Supabase 값 필요). 예시 회원이 필요하면 같은 방식으로 `npm run demo:seed`를 실행합니다.
+`PORT`는 Render가 넣어 주므로 적지 않습니다. 배포되면 `https://<render-주소>/health`가 `{"status":"ok"}`로 답합니다.
+무료 서버는 한동안 요청이 없으면 잠들어, 깨어나는 첫 요청이 수십 초 걸릴 수 있습니다.
 
 ### 3. Vercel (화면)
 
 | 항목 | 값 |
 | --- | --- |
 | Root Directory | `client` |
-| Framework | Vite (`client/vercel.json`에 설정되어 있음) |
+| Framework | Vite (`client/vercel.json`에 빌드 명령·출력 폴더·주소 되돌리기가 설정되어 있음) |
 
 | 환경 변수 | 값 |
 | --- | --- |
-| `VITE_API_BASE_URL` | Render 주소 |
+| `VITE_API_BASE_URL` | Render 주소 (끝에 `/` 없이) |
 | `VITE_SUPABASE_URL` | Supabase 프로젝트 주소 |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Publishable key |
 
-### 4. Google · 네이버 로그인
+`VITE_*` 값은 빌드할 때 화면 코드에 들어가므로, 값을 바꾸면 다시 배포해야 합니다. Vercel 주소가 정해지면 Render의 `CLIENT_URL`과 Supabase의 Site URL·Redirect URLs를 그 주소로 맞춥니다.
+
+### 4. 예시 데이터와 관리자
+
+내 컴퓨터의 `server` 폴더에서 실행합니다. 로컬 개발용 `server/.env`는 `local/` 묶음이 고쳐 쓰므로, 배포용 값은 다른 파일에 둡니다(`.env.*` 파일은 커밋되지 않습니다).
+
+```bash
+cd server
+# 1) 배포용 값을 적은 파일을 만듭니다 (SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_PUBLISHABLE_KEY 세 줄)
+cp .env.example .env.production.local   # 만든 뒤 세 값을 실제 값으로 고칩니다
+
+# 2) 연결 확인: 표 8개가 읽히는지
+DOTENV_CONFIG_PATH=.env.production.local npm run db:check
+
+# 3) 예시 회원 22명과 책장·감상평·팔로우·추천·책등 제보 (한 번만. seed.sql을 먼저 실행해야 합니다)
+DOTENV_CONFIG_PATH=.env.production.local DEMO_ACCOUNTS_FILE=.env.demo-accounts.production.local npm run demo:seed
+
+# 4) 가입한 내 계정을 관리자로
+DOTENV_CONFIG_PATH=.env.production.local npm run change-user-type -- <가입한 이메일> admin
+```
+
+- 예시 계정의 이메일과 비밀번호는 `server/.env.demo-accounts.production.local`에 저장됩니다(예시 관리자 계정 포함). 이 명령은 예스24를 부르지 않습니다.
+- 예시 계정이 이미 있으면 `demo:seed`는 아무것도 바꾸지 않고 멈춥니다.
+
+### 5. Google · 네이버 로그인 (선택)
 
 - **Google**: Google Cloud에서 웹 OAuth 클라이언트를 만들고 리디렉션 URI에 `https://<project-ref>.supabase.co/auth/v1/callback`을 넣습니다. 만든 Client ID·Secret을 Supabase → Providers → Google에 등록합니다.
-- **네이버**: NAVER Developers에서 앱을 만들고 Callback URL에 위와 같은 Supabase 주소를 넣습니다. 서버 `.env`에 `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`을 넣고 `npm run auth:setup-naver`를 실행하면 Supabase에 네이버 OIDC 공급자(`custom:naver`)가 등록됩니다.
-- 등록되면 로그인 화면의 버튼이 자동으로 켜집니다(서버가 `GET /api/auth/providers`로 상태를 알려 줍니다).
+- **네이버**: NAVER Developers에서 앱을 만들고 Callback URL에 위와 같은 Supabase 주소를 넣습니다. `server/.env.production.local`에 `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`을 넣고 `DOTENV_CONFIG_PATH=.env.production.local npm run auth:setup-naver`를 실행하면 Supabase에 네이버 OIDC 공급자(`custom:naver`)가 등록됩니다.
+- 등록되면 로그인 화면의 버튼이 자동으로 켜집니다(서버가 `GET /api/auth/providers`로 상태를 알려 줍니다). 등록하지 않으면 이메일 로그인만 보입니다.
+
+### 배포한 뒤 확인할 것
+
+- `https://<render-주소>/health`, `https://<render-주소>/api/books?limit=1`이 답하는지.
+- 화면에서 가입 → 책 검색 → 꽂기. 배포한 서버에서 예스24가 요청을 막으면 검색 창에 "예스24에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."가 나오고, 이미 등록된 책(시드 273권)과 책장·감상평·추천은 그대로 쓸 수 있습니다.
+- `cd server && API_URL=https://<render-주소> DOTENV_CONFIG_PATH=.env.production.local npm run verify:flow`로 전체 흐름을 한 번에 확인할 수 있습니다. 검증용 계정 3개는 끝나면 지워지지만, 검색해서 넣은 책과 시험용으로 승인한 책등 사진 한 장이 남으므로 시연용 DB에는 권하지 않습니다.
 
 ## 책 정보 출처
 

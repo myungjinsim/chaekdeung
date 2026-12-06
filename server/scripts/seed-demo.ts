@@ -152,6 +152,12 @@ async function main() {
         "관리자 지정",
       );
   }
+  // 계정을 만든 직후에 적어 둡니다(뒤 단계가 실패해도 로그인 정보가 남도록).
+  // 배포한 Supabase에 넣을 때는 DEMO_ACCOUNTS_FILE로 다른 파일 이름을 줍니다(.env.* 는 커밋되지 않습니다).
+  const accountsFile = process.env.DEMO_ACCOUNTS_FILE?.trim() || ".env.demo-accounts.local";
+  if (!/^\.env\.[\w.-]+$/.test(accountsFile))
+    throw new Error("DEMO_ACCOUNTS_FILE은 .env.로 시작하는 파일 이름이어야 합니다(커밋되지 않도록).");
+  writeFileSync(accountsFile, lines.join("\n") + "\n", { mode: 0o600 });
   const id = (name: string) => userId.get(name)!;
 
   // 2) 책장: 설계도에 적힌 순서가 그 책장의 순서(position)입니다. 다 읽은 날은 지난 2년 안에 흩어 놓습니다.
@@ -331,9 +337,6 @@ async function main() {
     submissions += 1;
   }
 
-  writeFileSync(".env.demo-accounts.local", lines.join("\n") + "\n", {
-    mode: 0o600,
-  });
   const used = new Set(
     [...shelves.values()].flatMap((shelf) => [...shelf.keys()]),
   );
@@ -352,7 +355,7 @@ async function main() {
   );
   console.log(`대기 중 추천 ${pending}건, 대기 중 책등 제보 ${submissions}건`);
   console.log(
-    "로그인 정보는 server/.env.demo-accounts.local 에 저장했습니다(커밋되지 않습니다).",
+    `로그인 정보는 server/${accountsFile} 에 저장했습니다(커밋되지 않습니다).`,
   );
 }
 main().catch((error) => {
