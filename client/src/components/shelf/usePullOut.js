@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import theme from "../../styles/theme";
+import { hasModifier, isTypingTarget, neighborKey } from "../../utils/arrowStep";
 
 // 책을 "뽑아 보는" 움직임의 상태와 규칙을 모은 훅입니다.
 //   - 책등에 마우스를 올려 잠깐 머물면 그 책이 뽑힙니다(스치기만 하면 뽑지 않음).
@@ -7,6 +8,8 @@ import theme from "../../styles/theme";
 //     마우스가 실제로 몇 px 이상 움직였을 때만 다른 책으로 넘어갑니다.
 //   - 표지는 마우스가 닿는 순간부터 미리 받아, 펼칠 때 빈 칸이 먼저 열리지 않게 합니다.
 //   - 휴대폰·키보드에서는 누르면 뽑고, 다시 누르면 넣습니다.
+//   - 책이 하나 뽑혀 있는 동안에는(마우스로 뽑았든 초점으로 뽑았든) 좌우 화살표로 옆 책을 뽑습니다.
+//     초점도 그 책등으로 옮기고, 마우스가 실제로 움직이기 전까지는 키보드로 고른 책을 그대로 둡니다.
 //   - enabled가 false인 동안(책을 집어 순서를 바꾸는 중)에는 올려두기·누르기에 반응하지 않습니다.
 const M = theme.motion;
 const MOVE_THRESHOLD = 4; // 마우스가 이만큼(px) 움직여야 다른 책으로 넘어갑니다
@@ -134,6 +137,29 @@ export default function usePullOut({ coverOf, openMs, railRef, enabled = true })
     if (element && railRef.current?.contains(element)) consider(keyAt(element));
   }, [moving]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 책이 뽑혀 있는 동안의 좌우 화살표: 초점이 어디에 있든(마우스로 뽑아 초점이 책등에 없어도) 옆 책을 뽑습니다.
+  // 글을 쓰는 칸에 초점이 있거나, 책을 집어 순서를 바꾸는 중(enabled=false)에는 듣지 않습니다. 맨 끝에서는 멈춥니다.
+  useEffect(() => {
+    if (openKey === null || !enabled) return undefined;
+    const onKey = (event) => {
+      if ((event.key !== "ArrowRight" && event.key !== "ArrowLeft") || hasModifier(event) || isTypingTarget(event.target)) return;
+      const spines = [...(railRef.current?.querySelectorAll("[data-spine]") ?? [])];
+      const keys = spines.map(keyAt);
+      if (!keys.includes(openKey)) return;
+      event.preventDefault();
+      const next = neighborKey(keys, openKey, event.key);
+      if (next === null) return;
+      // 키보드로 옮겼다고 적어 두면, 마우스가 원래 책 위에 그대로 있어도 다시 그 책으로 돌아가지 않습니다
+      // (마우스가 실제로 몇 px 움직였을 때만 올려두기 판정을 다시 합니다).
+      pointer.current.type = "keyboard";
+      clearTimeout(closeTimer.current);
+      open(next);
+      spines[keys.indexOf(next)].focus({ preventScroll: true });
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [openKey, enabled, open, railRef]);
+
   const railProps = {
     onPointerDown: (event) => {
       pointer.current.type = event.pointerType;
@@ -158,8 +184,9 @@ export default function usePullOut({ coverOf, openMs, railRef, enabled = true })
       pointer.current.type = "keyboard";
       if (event.key === "Escape") open(null);
       // 좌우 화살표로 책등 사이를 옮겨 다닙니다(초점이 간 책이 뽑힙니다).
+      // 책이 이미 뽑혀 있을 때의 화살표는 위의 document 쪽이 맡으므로, 여기서는 뽑힌 책이 없을 때만 초점을 옮깁니다.
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-      if (!event.target.matches("[data-spine]")) return;
+      if (shown.current !== null || !event.target.matches("[data-spine]")) return;
       const spines = [...event.currentTarget.querySelectorAll("[data-spine]")];
       const next = spines[spines.indexOf(event.target) + (event.key === "ArrowRight" ? 1 : -1)];
       if (next) {
