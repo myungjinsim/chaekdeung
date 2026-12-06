@@ -8,8 +8,13 @@
 
 | | 주소 |
 | --- | --- |
-| 서비스 (Vercel) | https://chaekdeung-one.vercel.app |
-| API 서버 (Render) | https://chaekdeung-api.onrender.com (무료 서버라 한동안 요청이 없으면 잠들어, 첫 화면이 뜨는 데 수십 초 걸릴 수 있습니다) |
+| 서비스 (화면, Vercel) | https://chaekdeung-one.vercel.app |
+| API 서버 (Render) | https://chaekdeung-api.onrender.com |
+| 화면(클라이언트) 코드 | [`client/`](https://github.com/myungjinsim/chaekdeung/tree/main/client) |
+| 서버 코드 | [`server/`](https://github.com/myungjinsim/chaekdeung/tree/main/server) |
+
+화면과 서버를 한 저장소에 두었습니다. **화면 코드는 `client/`, 서버 코드는 `server/`** 에 있고, DB 스키마와 시드는 `supabase/`에 있습니다.
+서버는 무료 요금제라 한동안 요청이 없으면 잠듭니다. 처음 열 때 책장이 뜨기까지 수십 초 걸릴 수 있습니다.
 
 ![첫 화면: 다른 사람의 책장 하나가 화면을 채웁니다](docs/screenshots/01-home.png)
 
@@ -101,7 +106,7 @@ cd client && npm run lint
 | 타입 검사 · lint · build | 오류 없음 |
 
 배포한 뒤에는 같은 흐름 검증을 실제 서버(https://chaekdeung-api.onrender.com, Supabase 서울)를 상대로 돌려 64건이 모두 통과했습니다(2026-12-06). 임시 계정 3개로만 쓰고 지웠으며, 끝난 뒤 표 8개의 행 수가 시작 전과 같았습니다. 예스24 검색, 책등 사진을 Storage에 올리고 승인하기, 계정 정지까지 포함합니다.
-Google·네이버 로그인은 아직 연결하지 않아 로그인 화면에 버튼이 꺼진 채로 보입니다. 이메일 로그인은 됩니다.
+로그인 화면의 Google·네이버 버튼은 Supabase에 연결된 방식만 켜지고, 연결되지 않은 방식은 꺼진 채 "아직 연결되지 않았습니다"로 보입니다. 이메일 로그인은 항상 됩니다.
 
 | 무엇을 | 어디서 |
 | --- | --- |
