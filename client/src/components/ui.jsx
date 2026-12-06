@@ -17,6 +17,10 @@ export const Screen = styled.main`
   flex-direction: column;
   min-height: calc(100vh - ${layout.header}px - var(--tabbar));
   min-height: calc(100dvh - ${layout.header}px - var(--tabbar));
+  /* 휴대폰에서는 선반 선이 첫 화면(안내 줄 아래에 "위로 올리면 다음 책장"이 있음)과 같은 높이에 오게 그만큼 띄웁니다. */
+  ${mobile} {
+    padding-bottom: ${layout.feedHint}px;
+  }
 `;
 // 좌우 여백이 있는 구역
 export const Pad = styled.div`
@@ -35,6 +39,15 @@ export const Actions = styled.div`
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
+  /* 휴대폰에서는 작은 네모 버튼이 한 줄에 들어오게 간격과 안쪽 여백을 줄입니다. */
+  ${mobile} {
+    gap: 8px;
+    > button,
+    > a {
+      padding-left: 12px;
+      padding-right: 12px;
+    }
+  }
 `;
 
 // ── 글자 ─────────────────────────────────────────────────────────────────────

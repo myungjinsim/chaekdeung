@@ -237,6 +237,7 @@ function HomeFeed() {
       <Feed>
         <FeedPage>
           <ShelfWaiting headLabel={FEED_LABEL} label="책장을 고르는 중" />
+          <div style={{ flex: "none", height: L.feedHint }} />
         </FeedPage>
       </Feed>
     );
@@ -346,6 +347,8 @@ function FeedList() {
       {status === "loading" && (
         <FeedPage>
           <ShelfWaiting headLabel={FEED_LABEL} label="책장을 고르는 중" />
+          {/* 책장이 오면 생길 "위로 올리면 다음 책장" 자리를 미리 비워, 선반 선이 움직이지 않게 합니다. */}
+          <div style={{ flex: "none", height: L.feedHint }} />
         </FeedPage>
       )}
       {status === "error" && (

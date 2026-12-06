@@ -7,6 +7,7 @@ import { followAPI, messageOf, recommendationAPI } from "../services/api";
 import Shelf from "./shelf/Shelf";
 import BookSearch, { SpineThumb } from "./BookSearch";
 import useMyShelf from "../utils/useMyShelf";
+import { usePhone } from "../utils/useMedia";
 import styled from "@emotion/styled";
 import theme from "../styles/theme";
 import { Button, Drawer, Fill, Head, Label, Muted, Stack, Stats, TextButton, Textarea } from "./ui";
@@ -35,6 +36,7 @@ const FeedHint = styled.p`
 //   feed  : 휴대폰 첫 화면(위로 올리면 다음 책장) — 버튼은 [팔로우] [책 추천하기]뿐이고, '다른 책장 →'은 없습니다.
 export default function ShelfView({ shelf, variant = "visit", feed = false, onNext, nextBusy = false, onChanged, rightNote = "", tools = null }) {
   const { isAuthenticated } = useAuth();
+  const phone = usePhone();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -173,7 +175,7 @@ export default function ShelfView({ shelf, variant = "visit", feed = false, onNe
           busy: withdraw.isPending,
           onWithdraw: (item) => window.confirm("이 추천을 거둘까요?") && withdraw.mutate(item),
         }}
-        note={feed ? "옆으로 넘기면 나머지 책 · 책등을 누르면 뽑아 봅니다" : "책등에 마우스를 올리면 책이 뽑힙니다"}
+        note={phone ? "옆으로 넘기면 나머지 책 · 책등을 누르면 뽑아 봅니다" : "책등에 마우스를 올리면 책이 뽑힙니다"}
         rightNote={rightNote}
       />
       {feed && <FeedHint>위로 올리면 다음 책장</FeedHint>}

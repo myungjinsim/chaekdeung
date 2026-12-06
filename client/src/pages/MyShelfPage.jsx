@@ -29,6 +29,7 @@ import {
 import { STATUS_LABEL } from "../utils/spine";
 import { firstStep, saveStep, savedStep } from "../utils/onboarding";
 import usePageTitle from "../utils/usePageTitle";
+import { usePhone } from "../utils/useMedia";
 
 const FILTERS = [["all", "전체"], ...Object.entries(STATUS_LABEL)];
 
@@ -38,6 +39,8 @@ export default function MyShelfPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState("all");
+  // 휴대폰에서는 숫자 통계 없이 이름 아래에 필터 탭 한 줄, 그 아래에 작은 버튼 한 줄을 둡니다.
+  const phone = usePhone();
   const [busyKey, setBusyKey] = useState(null);
   // 책 꽂기 창: null이면 닫힘, 문자열이면 그 검색어로 열림
   const [adding, setAdding] = useState(null);
@@ -209,6 +212,11 @@ export default function MyShelfPage() {
     </Stack>
   ) : null;
   const stepMark = step === "books" ? (empty ? "2 / 3" : welcome ? "3 / 3" : null) : null;
+  const addButton = (
+    <Button type="button" $primary onClick={() => setAdding("")}>
+      + 책 꽂기
+    </Button>
+  );
 
   return (
     <Screen>
@@ -216,6 +224,9 @@ export default function MyShelfPage() {
         label="내 책장"
         title={`${user.name}의 책장`}
         stats={
+          phone ? (
+            stepMark && <Muted $small style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{stepMark}</Muted>
+          ) : (
           <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
             <Stats
               items={[
@@ -227,25 +238,26 @@ export default function MyShelfPage() {
             />
             {stepMark && <Muted $small style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{stepMark}</Muted>}
           </div>
+          )
         }
         actions={
           !empty && (
             <>
+              {/* 휴대폰에서는 주 버튼(책 꽂기)이 맨 앞에 옵니다. */}
+              {phone && addButton}
               <Button type="button" onClick={() => setSharing(true)}>
                 책장 인증하기
               </Button>
               <Button type="button" onClick={copyAddress}>
                 주소 복사
               </Button>
-              <Button type="button" $primary onClick={() => setAdding("")}>
-                + 책 꽂기
-              </Button>
+              {!phone && addButton}
             </>
           )
         }
       >
         {!empty && (
-          <Tabs role="group" aria-label="읽기 상태로 찾기" style={{ marginTop: 26 }}>
+          <Tabs role="group" aria-label="읽기 상태로 찾기" style={{ marginTop: phone ? 6 : 26 }}>
             {FILTERS.map(([value, text]) => (
               <Tab key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>
                 {text} {counts[value]}
@@ -284,12 +296,16 @@ export default function MyShelfPage() {
         note={
           empty
             ? "아직 꽂힌 책이 없습니다"
-            : filter === "all"
-              ? "다 읽은 책은 실제 책등으로, 아직 안 읽은 책은 제목만 · 꾹 눌러 순서를 바꿀 수 있습니다"
-              : "다 읽은 책은 실제 책등으로, 아직 안 읽은 책은 제목만 · 순서는 '전체'에서 바꿀 수 있습니다"
+            : phone
+              ? filter === "all"
+                ? "꾹 눌러 순서 바꾸기"
+                : "순서는 '전체'에서 바꿀 수 있습니다"
+              : filter === "all"
+                ? "다 읽은 책은 실제 책등으로, 아직 안 읽은 책은 제목만 · 꾹 눌러 순서를 바꿀 수 있습니다"
+                : "다 읽은 책은 실제 책등으로, 아직 안 읽은 책은 제목만 · 순서는 '전체'에서 바꿀 수 있습니다"
         }
         openNote="상태를 바꾸면 책등이 채워집니다"
-        rightNote={empty ? "" : `${items.length}권`}
+        rightNote={empty || phone ? "" : `${items.length}권`}
       />
       {adding !== null && <AddBookDrawer shelf={shelf} initialQuery={adding} onClose={() => setAdding(null)} />}
       {sharing && <ShareShelfDrawer shelf={shelf} ownerName={user.name} onCopyAddress={copyAddress} onClose={() => setSharing(false)} />}
