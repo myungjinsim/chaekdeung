@@ -6,8 +6,10 @@ import { useAuth } from "../contexts/AuthContext";
 import SocialLoginButtons from "../components/SocialLoginButtons";
 import AuthLayout from "../components/AuthLayout";
 import { Button, ErrorText, Field, Input, Stack, TextButton } from "../components/ui";
+import usePageTitle from "../utils/usePageTitle";
 
 export default function LoginPage() {
+  usePageTitle("로그인");
   const { login, isAuthenticated, authError } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();

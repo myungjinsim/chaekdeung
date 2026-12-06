@@ -21,11 +21,13 @@ import {
   Stack,
   TextButton,
 } from "../components/ui";
+import usePageTitle from "../utils/usePageTitle";
 
 const PROVIDER = { email: "이메일", google: "Google", "custom:naver": "네이버" };
 
 // 내 계정: 책장에 붙는 이름을 바꾸고, 로그아웃하거나 계정을 그만 쓸 수 있습니다.
 export default function AccountPage() {
+  usePageTitle("계정");
   const { user, checkAuthStatus, logout } = useAuth();
   const navigate = useNavigate();
   const {

@@ -19,6 +19,7 @@ import {
   TextButton,
   mobile,
 } from "../components/ui";
+import usePageTitle from "../utils/usePageTitle";
 
 // 내가 보낸 것들: 남의 책장에 한 추천과, 올린 책등 사진 제보의 처리 상태를 봅니다.
 const Columns = styled.div`
@@ -43,6 +44,7 @@ const SPINE_STATE = { pending: ["심사 대기", "wait"], approved: ["승인", "
 const day = (value) => new Date(value).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
 
 export default function ActivityPage() {
+  usePageTitle("추천과 제보");
   const queryClient = useQueryClient();
   const sent = useQuery({ queryKey: ["recommendations-sent"], queryFn: recommendationAPI.sent });
   const spines = useQuery({ queryKey: ["spines-mine"], queryFn: spineAPI.mine });

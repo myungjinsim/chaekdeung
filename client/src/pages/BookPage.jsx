@@ -30,6 +30,7 @@ import {
   mobile,
 } from "../components/ui";
 import { STATUS_LABEL, authorName } from "../utils/spine";
+import usePageTitle from "../utils/usePageTitle";
 
 // 책 상세: 왼쪽 열 맨 위에 책(책등 + 표지)이 선반 선 위에 서 있고, 그 윗선에 맞춰 가운데에 책 정보와 내 기록,
 // 오른쪽에 이 책에 모인 감상평(누구나 읽음)이 나란히 놓입니다. 선반 선은 책 바로 아래에 긋습니다
@@ -101,6 +102,7 @@ export default function BookPage() {
   const toLogin = () => navigate("/login", { state: { from: location } });
 
   const book = useQuery({ queryKey: ["book", id], queryFn: () => bookAPI.get(id), retry: false });
+  usePageTitle(book.data?.title);
   const reviews = useQuery({ queryKey: ["reviews", id], queryFn: () => reviewAPI.byBook(id) });
   const shelf = useQuery({ queryKey: ["shelf"], queryFn: shelfAPI.mine, enabled: isAuthenticated });
   const liked = useQuery({ queryKey: ["liked"], queryFn: reviewAPI.liked, enabled: isAuthenticated });

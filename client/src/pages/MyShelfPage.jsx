@@ -28,10 +28,12 @@ import {
 } from "../components/ui";
 import { STATUS_LABEL } from "../utils/spine";
 import { firstStep, saveStep, savedStep } from "../utils/onboarding";
+import usePageTitle from "../utils/usePageTitle";
 
 const FILTERS = [["all", "전체"], ...Object.entries(STATUS_LABEL)];
 
 export default function MyShelfPage() {
+  usePageTitle("내 책장");
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();

@@ -96,7 +96,7 @@ cd server && npm run demo:seed     # 로그인 정보는 server/.env.demo-accoun
 ```bash
 cd server && npm test            # jest 262건 + PGlite SQL 46건
 cd server && npm run verify:flow # 띄워 둔 서버에 실제 요청 77건 (예스24 검색 포함)
-cd client && npm test            # 화면 계산 36건
+cd client && npm test            # 화면 계산 38건
 cd client && npm run lint
 ```
 
@@ -106,7 +106,7 @@ cd client && npm run lint
 | --- | --- |
 | 서버 (jest + supertest) | 262건 통과, 실패 0 |
 | DB (PGlite에 실제 SQL: 제약·RLS·승인 트랜잭션·순서 바꾸기·책장 찾기·문장) | 46건 통과, 실패 0 |
-| 화면 계산 (책등 치수, 순서 바꾸기 자리 계산, 화살표로 옆 책 고르기, 책장 그림의 배치와 여러 장으로 나누기, 로그인 뒤 돌아갈 주소) | 36건 통과, 실패 0 |
+| 화면 계산 (책등 치수, 순서 바꾸기 자리 계산, 화살표로 옆 책 고르기, 책장 그림의 배치와 여러 장으로 나누기, 화면 제목, 로그인 뒤 돌아갈 주소) | 38건 통과, 실패 0 |
 | 띄운 서버에 실제 요청 (가입부터 승인·정지까지, 예스24 검색 포함) | 77건 통과, 실패 0 |
 | 타입 검사 · lint · build | 오류 없음 |
 
@@ -199,7 +199,7 @@ DATABASE_URL="postgresql://postgres.<project-ref>:<DB 비밀번호>@<호스트>:
 | `VITE_API_BASE_URL` | Render 주소 (끝에 `/` 없이) |
 | `VITE_SUPABASE_URL` | Supabase 프로젝트 주소 |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Publishable key |
-| `VITE_SITE_URL` (선택) | 화면의 배포 주소. 링크를 공유했을 때 보이는 미리보기 그림(`og.jpg`)의 주소에 씁니다. 적지 않으면 Vercel의 운영 주소가 들어갑니다 |
+| `VITE_SITE_URL` (선택) | 화면의 배포 주소. 링크를 공유했을 때 보이는 미리보기 그림(`og.png`)과 대표 주소(canonical)에 씁니다. 적지 않으면 Vercel의 운영 주소가 들어갑니다 |
 
 `VITE_*` 값은 빌드할 때 화면 코드에 들어가므로, 값을 바꾸면 다시 배포해야 합니다. Vercel 주소가 정해지면 Render의 `CLIENT_URL`과 Supabase의 Site URL·Redirect URLs를 그 주소로 맞춥니다.
 

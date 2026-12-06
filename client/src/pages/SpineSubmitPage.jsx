@@ -25,6 +25,7 @@ import {
   mobile,
 } from "../components/ui";
 import { metaLine } from "../utils/spine";
+import usePageTitle from "../utils/usePageTitle";
 
 // 책등 사진 제보: 예스24에 책등 사진이 없는 책을 꽂아 둔 회원이 직접 찍은 사진을 올립니다.
 // 관리자가 승인하면 모든 사람의 책장에서 이 책이 실제 책등으로 바뀝니다.
@@ -92,6 +93,7 @@ export default function SpineSubmitPage() {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const book = useQuery({ queryKey: ["book", id], queryFn: () => bookAPI.get(id), retry: false });
+  usePageTitle(book.data?.title ? `${book.data.title} 책등 사진 제보` : "책등 사진 제보");
   const shelf = useQuery({ queryKey: ["shelf"], queryFn: shelfAPI.mine });
   const mine = useQuery({ queryKey: ["spines-mine"], queryFn: spineAPI.mine });
   useEffect(() => {

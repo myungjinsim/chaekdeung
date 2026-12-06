@@ -20,11 +20,13 @@ import {
   Tabs,
   TextButton,
 } from "../components/ui";
+import usePageTitle from "../utils/usePageTitle";
 
 // 책 찾기: 누군가의 책장에 꽂힌 적이 있는 공용 책 목록. 제목·저자로 찾고 정렬할 수 있습니다.
 const PAGE = 40;
 
 export default function BooksPage() {
+  usePageTitle("책 찾기");
   const [draft, setDraft] = useState("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("recent");

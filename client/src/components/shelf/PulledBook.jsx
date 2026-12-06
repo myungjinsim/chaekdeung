@@ -167,7 +167,7 @@ export default function PulledBook({
             background: colored ? book.color : "var(--plate)",
           }}
         >
-          {coverReady && <img src={book.coverUrl} alt="" draggable="false" />}
+          {coverReady && <img src={book.coverUrl} alt={`${book.title} 표지`} draggable="false" />}
         </Cover>
         <Reveal>
           <Info>

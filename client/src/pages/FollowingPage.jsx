@@ -9,6 +9,7 @@ import ShelfRow from "../components/shelf/ShelfRow";
 import useMyShelf from "../utils/useMyShelf";
 import { useSmallShelfSize } from "../utils/useShelfScale";
 import { Baseline, ErrorText, Fill, Head, Muted, Notice, Screen, Stats, Strip, TextButton } from "../components/ui";
+import usePageTitle from "../utils/usePageTitle";
 
 // 팔로우한 책장 모아 보기: 책장마다 작은 선반 한 줄씩 세로로 쌓습니다. 줄을 누르면 그 책장으로 갑니다.
 const { layout: L } = theme;
@@ -21,6 +22,7 @@ const Sticky = styled.div`
 `;
 
 export default function FollowingPage() {
+  usePageTitle("팔로우한 책장");
   const queryClient = useQueryClient();
   const { height: shelfHeight, scale } = useSmallShelfSize();
   const { ownedBookIds } = useMyShelf();

@@ -5,6 +5,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { shelfAPI } from "../services/api";
 import ShelfView from "../components/ShelfView";
 import { Baseline, Fill, Head, Notice, Screen, TextButton } from "../components/ui";
+import usePageTitle from "../utils/usePageTitle";
 
 const MEMBER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -19,6 +20,7 @@ export default function SharedShelfPage() {
     enabled: valid && !loading,
     retry: false,
   });
+  usePageTitle(shelf?.ownerName ? `${shelf.ownerName}의 책장` : "");
   const other = (
     <TextButton as={Link} to="/">
       다른 책장 →

@@ -43,11 +43,11 @@ const Thumb = styled.div`
 // 책의 작은 그림: 책등 사진이 있으면 책등으로, 없으면(대체 그림이 오면) 표지로 보여 줍니다.
 export function SpineThumb({ item }) {
   const [shape, setShape] = useState("unknown"); // unknown → spine | cover
-  if (shape === "cover") return <img src={item.thumbnailUrl} alt="" width={44} height={64} loading="lazy" />;
+  if (shape === "cover") return <img src={item.thumbnailUrl} alt={`${item.title} 표지`} width={44} height={64} loading="lazy" />;
   return (
     <img
       src={item.spineUrl}
-      alt=""
+      alt={`${item.title} 책등`}
       width={22}
       height={96}
       loading="lazy"

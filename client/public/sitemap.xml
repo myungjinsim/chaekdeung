@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 화면 주소가 모두 # 뒤에 붙어(HashRouter) 검색엔진이 따로 보지 않으므로, 첫 주소 하나만 적습니다. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://chaekdeung-one.vercel.app/</loc>
+    <changefreq>daily</changefreq>
+  </url>
+</urlset>

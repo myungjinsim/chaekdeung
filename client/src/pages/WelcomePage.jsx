@@ -9,6 +9,7 @@ import { Baseline, Button, Ghosts, Label, Screen, Title, mobile } from "../compo
 import useShelfScale from "../utils/useShelfScale";
 import { saveStep } from "../utils/onboarding";
 import theme from "../styles/theme";
+import usePageTitle from "../utils/usePageTitle";
 
 // 책장 만들기 1/3: 가입 직후 책장에 붙일 이름을 정합니다. 제목 자리가 곧 입력 칸입니다.
 const NameInput = styled.input`
@@ -49,6 +50,7 @@ const GhostSpot = styled.div`
 const widthOf = (text) => [...text].reduce((sum, char) => sum + (/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(char) ? 1 : 0.6), 0);
 
 export default function WelcomePage() {
+  usePageTitle("책장 만들기");
   const { user, checkAuthStatus } = useAuth();
   const navigate = useNavigate();
   const scale = useShelfScale();

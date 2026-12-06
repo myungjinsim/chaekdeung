@@ -7,6 +7,7 @@ import { messageOf, quoteAPI } from "../services/api";
 import theme from "../styles/theme";
 import { authorName } from "../utils/spine";
 import { Baseline, ErrorText, Fill, Head, Muted, Notice, Quote, Screen, Stats, Tab, Tabs, TextButton, mobile } from "../components/ui";
+import usePageTitle from "../utils/usePageTitle";
 
 // 모은 문장: 회원 한 명이 책에서 옮겨 적은 문장을 한 화면에 모아 봅니다(누구나 읽음).
 //   /shelf/<회원 ID>/quotes : 그 회원이 모은 문장
@@ -57,6 +58,7 @@ export default function QuotesPage({ mine = false }) {
     enabled: Boolean(userId),
     retry: false,
   });
+  usePageTitle(mine ? "모은 문장" : data?.owner?.name ? `${data.owner.name}의 모은 문장` : "");
   const [bookId, setBookId] = useState(null); // 고른 책(없으면 전체)
   const [allTabs, setAllTabs] = useState(false);
   const quotes = useMemo(() => data?.quotes ?? [], [data]);

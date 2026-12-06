@@ -78,7 +78,7 @@ export default function Spine({ book, layout, fill = 100, reading = false, as = 
         {title}
       </Layer>
       <Layer data-fill aria-hidden="true" style={{ background: book.color, color: layout.ink }}>
-        {book.hasSpine ? <Photo src={book.spineUrl} alt="" loading="lazy" decoding="async" draggable="false" /> : title}
+        {book.hasSpine ? <Photo src={book.spineUrl} alt={`${book.title} 책등`} loading="lazy" decoding="async" draggable="false" /> : title}
       </Layer>
     </Button>
   );

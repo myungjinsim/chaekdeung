@@ -1,5 +1,7 @@
-# 화면 주소는 모두 # 뒤에 붙으므로(예: /#/my) 따로 막을 경로가 없습니다.
+# 모든 검색엔진에 열어 둡니다. 화면 주소는 모두 # 뒤에 붙으므로(예: /#/my) 따로 막을 경로가 없고,
 # 로그인에서 돌아오는 주소만 검색에서 뺍니다.
 User-agent: *
 Allow: /
 Disallow: /auth/
+
+Sitemap: https://chaekdeung-one.vercel.app/sitemap.xml

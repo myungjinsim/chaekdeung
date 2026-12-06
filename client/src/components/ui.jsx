@@ -41,6 +41,7 @@ export const Actions = styled.div`
 // 작은 라벨(제목 위, 구역 이름)
 export const Label = styled.p`
   font-size: ${size.label}px;
+  font-weight: 400; /* 구역 제목(h2)으로 쓸 때도 같은 굵기 */
   line-height: 1.2;
   letter-spacing: 0.09em;
   color: var(--muted);

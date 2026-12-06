@@ -6,9 +6,11 @@ import { useAuth } from "../contexts/AuthContext";
 import AuthLayout from "../components/AuthLayout";
 import SocialLoginButtons from "../components/SocialLoginButtons";
 import { Button, ErrorText, Field, Input, Stack, TextButton } from "../components/ui";
+import usePageTitle from "../utils/usePageTitle";
 
 // 회원가입: 이메일과 비밀번호만 받습니다. 책장에 붙일 이름은 가입 직후 "책장 만들기" 첫 화면에서 정합니다.
 export default function RegisterPage() {
+  usePageTitle("회원가입");
   const { register: signUp, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const {

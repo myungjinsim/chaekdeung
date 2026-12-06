@@ -7,10 +7,12 @@ import ShelfRow from "../components/shelf/ShelfRow";
 import ShelfSearchBox from "../components/ShelfSearchBox";
 import { useSmallShelfSize } from "../utils/useShelfScale";
 import { Baseline, ErrorText, Fill, Head, Muted, Notice, Screen, Stats } from "../components/ui";
+import usePageTitle from "../utils/usePageTitle";
 
 // 책장 찾기(/shelves?q=닉네임): 닉네임의 일부로 책장을 찾아, 팔로우한 책장 화면처럼 책장마다 작은 선반 한 줄씩 보여 줍니다.
 // 줄을 누르면 그 책장으로 갑니다. 비회원도 찾을 수 있습니다.
 export default function ShelfSearchPage() {
+  usePageTitle("책장 찾기");
   const [params] = useSearchParams();
   const query = (params.get("q") ?? "").trim().slice(0, 20);
   const { sessionUserId } = useAuth();
