@@ -66,6 +66,8 @@ const styles = css`
     word-break: keep-all;
     overflow-wrap: anywhere;
     overflow-x: hidden;
+    /* 휴대폰에서는 화면 아래에 고정된 탭이 내용을 가리지 않게 그만큼 비워 둡니다(넓은 화면에서는 0). */
+    padding-bottom: var(--tabbar);
   }
   a {
     color: inherit;

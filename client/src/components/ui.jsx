@@ -15,8 +15,8 @@ const styleOnly = { shouldForwardProp: (prop) => prop !== "as" && !prop.startsWi
 export const Screen = styled.main`
   display: flex;
   flex-direction: column;
-  min-height: calc(100vh - ${layout.header}px);
-  min-height: calc(100dvh - ${layout.header}px);
+  min-height: calc(100vh - ${layout.header}px - var(--tabbar));
+  min-height: calc(100dvh - ${layout.header}px - var(--tabbar));
 `;
 // 좌우 여백이 있는 구역
 export const Pad = styled.div`
