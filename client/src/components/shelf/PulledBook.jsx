@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import styled from "@emotion/styled";
 import theme from "../../styles/theme";
-import { STATUS_LABEL, metaLine } from "../../utils/spine";
+import { STATUS_LABEL, metaLine, ownerStatusLine } from "../../utils/spine";
 import {
   Actions,
   Button,
@@ -189,10 +189,8 @@ export default function PulledBook({
                   </Quote>
                 )}
                 <Muted $small>
-                  {item.review
-                    ? `${ownerName}의 한마디 · `
-                    : `${ownerName} 님은 `}
-                  {STATUS_LABEL[status]}
+                  {/* 감상평이 함께 나올 때는 누구의 글인지만, 없을 때는 주인에게 어떤 책인지 풀어 씁니다. */}
+                  {item.review ? `${ownerName}의 한마디` : ownerStatusLine(ownerName, status)}
                   {item.recommendedBy
                     ? ` · ${item.recommendedBy.name} 님이 추천한 책`
                     : ""}

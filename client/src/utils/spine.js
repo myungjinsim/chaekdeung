@@ -30,6 +30,13 @@ export function fillOf(status) {
 }
 
 export const STATUS_LABEL = { to_read: "읽을 책", reading: "읽는 중", done: "다 읽음" };
+// 남의 책장에서 책을 뽑았을 때 그 책이 주인에게 어떤 책인지 한 줄로 풀어 씁니다("OO 님이 다 읽은 책").
+const STATUS_PHRASE = { to_read: "읽으려고 꽂아 둔 책", reading: "읽고 있는 책", done: "다 읽은 책" };
+export function ownerStatusLine(ownerName, status) {
+  const phrase = STATUS_PHRASE[status];
+  if (!phrase) return "";
+  return ownerName ? `${ownerName} 님이 ${phrase}` : phrase;
+}
 
 // 예스24의 저자 표기("유발 하라리 저/ 조현욱 역/ 이태수 감수")에서 첫 저자의 이름만 남깁니다.
 export function authorName(author) {

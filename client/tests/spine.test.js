@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { authorName, fillOf, inkOn, metaLine, spineLayout } from "../src/utils/spine.js";
+import { authorName, fillOf, inkOn, metaLine, ownerStatusLine, spineLayout } from "../src/utils/spine.js";
 
 const book = {
   id: 1,
@@ -72,4 +72,13 @@ test("저자 표기에서 첫 저자의 이름만 남긴다", () => {
   assert.equal(authorName("루리 글그림"), "루리");
   assert.equal(authorName(""), "");
   assert.equal(metaLine(book), "한강 · 창비 · 276쪽");
+});
+
+test("남의 책장에서 뽑은 책은 주인에게 어떤 책인지 문장으로 풀어 쓴다", () => {
+  assert.equal(ownerStatusLine("느린책갈피", "done"), "느린책갈피 님이 다 읽은 책");
+  assert.equal(ownerStatusLine("느린책갈피", "reading"), "느린책갈피 님이 읽고 있는 책");
+  assert.equal(ownerStatusLine("느린책갈피", "to_read"), "느린책갈피 님이 읽으려고 꽂아 둔 책");
+  // 주인의 이름을 모르면 책의 상태만, 모르는 상태면 아무 말도 하지 않는다
+  assert.equal(ownerStatusLine("", "done"), "다 읽은 책");
+  assert.equal(ownerStatusLine("느린책갈피", "unknown"), "");
 });
