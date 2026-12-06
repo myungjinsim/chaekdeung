@@ -7,6 +7,8 @@ import { useAuth } from "../contexts/AuthContext";
 import { bookAPI, messageOf, reviewAPI, shelfAPI } from "../services/api";
 import theme from "../styles/theme";
 import BookVisual, { Beside, BookGhost, Standing } from "../components/BookVisual";
+import { BookQuotes, MyQuotes } from "../components/BookQuotes";
+import useBookQuotes from "../utils/useBookQuotes";
 import {
   Actions,
   Baseline,
@@ -32,7 +34,8 @@ import { STATUS_LABEL, authorName } from "../utils/spine";
 // 책 상세: 왼쪽 열 맨 위에 책(책등 + 표지)이 선반 선 위에 서 있고, 그 윗선에 맞춰 가운데에 책 정보와 내 기록,
 // 오른쪽에 이 책에 모인 감상평(누구나 읽음)이 나란히 놓입니다. 선반 선은 책 바로 아래에 긋습니다
 // (화면 아래에 고정하지 않으므로 세로로 긴 화면에서도 책과 글이 떨어지지 않습니다).
-// 회원은 여기서 책을 꽂고, 읽기 상태를 바꾸고, 감상평을 쓰고, 다른 사람의 감상평에 좋아요를 누릅니다.
+// 회원은 여기서 책을 꽂고, 읽기 상태를 바꾸고, 감상평을 쓰고, 책에서 옮겨 적은 문장을 남기고,
+// 다른 사람의 감상평과 문장에 좋아요를 누릅니다. 가운데 열과 오른쪽 열은 글자 탭(감상평 / 문장)으로 나눠 봅니다.
 const { size } = theme;
 
 const BackRow = styled.p`
@@ -104,6 +107,15 @@ export default function BookPage() {
 
   const mine = shelf.data?.find((item) => String(item.book.id) === String(id)) ?? null;
   const myReview = mine?.review ?? null;
+  // 문장(책에서 옮겨 적은 문장). 가운데 열과 오른쪽 열에서 감상평과 탭으로 나눠 봅니다.
+  const bookQuotes = useBookQuotes(id);
+  const [panel, setPanel] = useState("review"); // 가운데 열: review | quotes
+  const [side, setSide] = useState("reviews"); // 오른쪽 열: reviews | quotes
+  // 다른 책으로 넘어가면 탭을 처음(감상평)으로 돌립니다.
+  useEffect(() => {
+    setPanel("review");
+    setSide("reviews");
+  }, [id]);
   const [body, setBody] = useState("");
   const [rating, setRating] = useState(null);
   useEffect(() => {
@@ -267,9 +279,17 @@ export default function BookPage() {
               </Muted>
               {mine.recommendedBy?.memo && <Quote style={{ marginTop: 16 }}>{mine.recommendedBy.memo}</Quote>}
 
-              <Label as="label" htmlFor="review-body" style={{ display: "block", margin: "38px 0 12px" }}>
-                내 감상평
-              </Label>
+              <Tabs role="group" aria-label="내 기록" style={{ margin: "38px 0 16px" }}>
+                <Tab type="button" aria-pressed={panel === "review"} onClick={() => setPanel("review")}>
+                  감상평
+                </Tab>
+                <Tab type="button" aria-pressed={panel === "quotes"} onClick={() => setPanel("quotes")}>
+                  문장 {bookQuotes.mine.length}
+                </Tab>
+              </Tabs>
+              {panel === "quotes" ? (
+                <MyQuotes mine={bookQuotes.mine} create={bookQuotes.create} remove={bookQuotes.remove} />
+              ) : (
               <Stack
                 as="form"
                 $gap={12}
@@ -280,6 +300,7 @@ export default function BookPage() {
               >
                 <Textarea
                   id="review-body"
+                  aria-label="내 감상평"
                   value={body}
                   onChange={(event) => setBody(event.target.value)}
                   maxLength={3000}
@@ -327,6 +348,7 @@ export default function BookPage() {
                   </TextButton>
                 </Actions>
               </Stack>
+              )}
             </>
           )}
           <Muted $small style={{ display: "block", marginTop: 34 }}>
@@ -344,10 +366,28 @@ export default function BookPage() {
           )}
         </Beside>
 
-        <Beside as="section" aria-labelledby="reviews-title">
-          <Label id="reviews-title" style={{ marginBottom: 26 }}>
-            이 책의 감상평 {reviews.data ? reviews.data.length : ""}
-          </Label>
+        <Beside as="section" aria-label="이 책의 감상평과 문장">
+          <Tabs id="reviews-title" role="group" aria-label="감상평과 문장" style={{ marginBottom: 26 }}>
+            <Tab type="button" aria-pressed={side === "reviews"} onClick={() => setSide("reviews")}>
+              감상평 {reviews.data ? reviews.data.length : ""}
+            </Tab>
+            <Tab type="button" aria-pressed={side === "quotes"} onClick={() => setSide("quotes")}>
+              문장 {bookQuotes.quotes.data ? bookQuotes.quotes.data.length : ""}
+            </Tab>
+          </Tabs>
+          {side === "quotes" ? (
+            <BookQuotes
+              quotes={bookQuotes.quotes}
+              likedSet={bookQuotes.likedSet}
+              like={bookQuotes.like}
+              remove={bookQuotes.remove}
+              userId={user?.id}
+              canLike={isAuthenticated}
+              isAdmin={isAuthenticated && isAdmin()}
+              onNeedLogin={toLogin}
+            />
+          ) : (
+          <>
           {reviews.isPending && <Muted role="status">감상평을 가져오는 중...</Muted>}
           {reviews.isError && <ErrorText role="alert">{messageOf(reviews.error)}</ErrorText>}
           {reviews.data?.length === 0 && <Muted>아직 감상평이 없습니다. 첫 감상평을 남겨 보세요.</Muted>}
@@ -390,10 +430,12 @@ export default function BookPage() {
               );
             })}
           </ul>
+          </>
+          )}
         </Beside>
       </BookColumns>
       {/* 안내 줄은 내용이 끝나는 곳에 둡니다(책과 글이 책보다 짧으면 선반 선 바로 아래). */}
-      <Strip left="감상평은 이 책을 책장에 꽂은 회원만 쓸 수 있습니다" />
+      <Strip left="감상평과 문장은 이 책을 책장에 꽂은 회원만 남길 수 있습니다" />
     </Screen>
   );
 }

@@ -33,6 +33,16 @@ export const theme = {
     small: 13,
     label: 12,
   },
+  // 옮겨 적은 문장(인용문)의 글자 크기와 줄 높이, 입력 칸의 치수
+  quote: {
+    book: { size: 17, line: 28 }, // 책 상세 오른쪽 열: 이 책에서 모인 문장
+    mine: { size: 18, line: 30 }, // 책 상세 가운데 열: 내가 모은 문장
+    page: { size: 24, line: 38 }, // 모은 문장 화면
+    box: 110, // 문장 입력 상자의 높이
+    pageWidth: 56, // 쪽수 칸의 폭
+    preview: 5, // 책 상세에서 먼저 보여 주는 문장 수(나머지는 '모두 보기')
+    max: 500, // 문장 한 개의 글자 수
+  },
   layout: {
     side: 48, // 화면 좌우 여백
     sideMobile: 20,

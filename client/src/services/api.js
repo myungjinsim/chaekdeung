@@ -93,6 +93,19 @@ export const reviewAPI = {
   unlike: (id) => api.delete(`/api/reviews/${id}/like`).then(data),
 };
 
+// 문장 모으기: 책에서 옮겨 적은 문장. 읽기는 누구나, 남기기·지우기·좋아요는 회원.
+export const quoteAPI = {
+  byBook: (bookId) => publicApi.get("/api/quotes", { params: { bookId } }).then(data),
+  // 회원 한 명이 모은 문장. 책장 주인(owner: id, name)과 문장들(quotes, 어느 책인지 포함)을 함께 돌려줍니다.
+  byUser: (userId) =>
+    publicApi.get("/api/quotes", { params: { userId } }).then((response) => ({ owner: response.data.owner, quotes: response.data.data })),
+  liked: () => api.get("/api/quotes/liked").then(data),
+  create: (payload) => api.post("/api/quotes", payload).then(data),
+  remove: (id) => api.delete(`/api/quotes/${id}`),
+  like: (id) => api.post(`/api/quotes/${id}/like`).then(data),
+  unlike: (id) => api.delete(`/api/quotes/${id}/like`).then(data),
+};
+
 export const recommendationAPI = {
   // 남의 책장(ownerId)에 책(goodsNo)을 메모와 함께 추천합니다.
   create: (payload) => api.post("/api/recommendations", payload).then(data),
