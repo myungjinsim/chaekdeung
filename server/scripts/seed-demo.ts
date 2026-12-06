@@ -5,6 +5,7 @@ import path from "node:path";
 import { deflateSync } from "node:zlib";
 import { getSupabase } from "../src/config/supabase";
 import { getSpineStorage } from "../src/services/storage.service";
+import { insertDemoQuotes } from "./demo-quotes";
 import {
   FOUND_FROM,
   MEMBERS,
@@ -286,6 +287,9 @@ async function main() {
   }
   must(await db.from("review_likes").insert(likeRows), "좋아요");
 
+  // 5-1) 모은 문장(저작권이 끝난 작품의 구절만)과 그 좋아요
+  const quotesAdded = await insertDemoQuotes();
+
   // 6) 추천과 결정은 화면에서 누를 때와 같은 DB 함수로 넣어, 규칙 검사를 똑같이 거칩니다.
   let pending = 0;
   for (const [recommender, owner, book, memo, shelved] of RECOMMENDATIONS) {
@@ -354,6 +358,7 @@ async function main() {
     `감상평 ${reviews.length}편, 좋아요 ${likeRows.length}개, 팔로우 ${followRows.length}건`,
   );
   console.log(`대기 중 추천 ${pending}건, 대기 중 책등 제보 ${submissions}건`);
+  console.log(`모은 문장 ${quotesAdded.added}개(좋아요 ${quotesAdded.likes}개)`);
   console.log(
     `로그인 정보는 server/${accountsFile} 에 저장했습니다(커밋되지 않습니다).`,
   );

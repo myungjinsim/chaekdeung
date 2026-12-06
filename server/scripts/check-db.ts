@@ -8,6 +8,8 @@ const TABLES = [
   ["shelf_items", "id"],
   ["reviews", "id"],
   ["review_likes", "review_id"],
+  ["quotes", "id"],
+  ["quote_likes", "quote_id"],
   ["shelf_follows", "id"],
   ["recommendations", "id"],
   ["spine_submissions", "id"],

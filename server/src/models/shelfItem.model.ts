@@ -40,6 +40,8 @@ export default class ShelfItem {
   recommendedBy: RecommendedBy | null;
   // 남의 책장에서 발견해 꽂은 책이면 그 책장 주인의 닉네임(본인 책장을 볼 때만 채웁니다).
   foundFrom: { name: string } | null = null;
+  // 책장 주인이 이 책에서 모은 문장의 수
+  quoteCount = 0;
 
   constructor(
     row: Pick<ShelfItemRow, "id" | "status" | "added_at" | "finished_at">,

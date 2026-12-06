@@ -15,6 +15,12 @@ export async function findNames(userIds: string[]) {
 export async function findName(userId: string) {
   return dataOf(await getSupabase().from("profiles").select("name").eq("id", userId).maybeSingle())?.name ?? null;
 }
+// 정지되지 않은 회원의 닉네임. 없는 회원·정지된 회원이면 null입니다.
+export async function findActiveName(userId: string) {
+  return (
+    dataOf(await getSupabase().from("profiles").select("name").eq("id", userId).eq("is_active", true).maybeSingle())?.name ?? null
+  );
+}
 // 정지되지 않은 회원인지(책장 주인 확인에 씁니다)
 export async function findActiveProfileId(userId: string) {
   return (

@@ -17,6 +17,7 @@ import { encode } from "jpeg-js";
 import { getSupabase, getUserSupabase, getVisitorSupabase } from "../src/config/supabase";
 import * as books from "../src/services/books.service";
 import * as follows from "../src/services/follows.service";
+import * as quotes from "../src/services/quotes.service";
 import * as recommendations from "../src/services/recommendations.service";
 import * as reviews from "../src/services/reviews.service";
 import * as shelf from "../src/services/shelf.service";
@@ -142,9 +143,11 @@ describe("책장", () => {
     const list = await shelf.listMyShelf(actor, "member-token");
     expect(list).toHaveLength(1);
     expect(list[0].book.id).toBe(7);
-    // shelf_items와 reviews를 책 목록을 기다리지 않고 요청한다(둘 다 회원 토큰, 본인 것만)
-    expect((member.client.from.mock.calls as unknown[][]).map((call) => call[0])).toEqual(["shelf_items", "reviews"]);
+    // shelf_items, reviews, quotes를 책 목록을 기다리지 않고 요청한다(모두 회원 토큰, 본인 것만)
+    expect((member.client.from.mock.calls as unknown[][]).map((call) => call[0])).toEqual(["shelf_items", "reviews", "quotes"]);
     expect(member.query.in).not.toHaveBeenCalled();
+    // 같은 목록이 문장의 책 번호로도 읽히므로(흉내), 그 책에서 모은 문장이 1개로 세어진다
+    expect(list[0].quoteCount).toBe(1);
   });
   test("처음 꽂는 책은 서버가 예스24에서 읽은 값으로만 공용 목록에 넣는다(화면이 보낸 제목은 쓰지 않음)", async () => {
     service.query.maybeSingle.mockResolvedValue({ data: null, error: null });
@@ -241,6 +244,9 @@ describe("남의 책장", () => {
     });
     const result = await shelves.getSharedShelf(otherId, actor);
     expect(service.client.rpc).toHaveBeenCalledWith("chaekdeung_shelf_view", { p_owner_id: otherId, p_viewer_id: actor.id });
+    // 문장 수는 DB가 주면 그대로, 주지 않으면(문장 표를 만들기 전의 DB) 0으로 둔다
+    expect(result.quoteCount).toBe(0);
+    expect(result.items[0].quoteCount).toBe(0);
     expect(result).toMatchObject({ ownerId: otherId, ownerName: "책장 주인", followerCount: 2, viewer: { isOwner: false, followId: 9 } });
     expect(result.recommendations[0]).toMatchObject({ recommenderName: "추천한 사람", memo: null, mine: false });
     expect(JSON.stringify(result)).not.toMatch(/email|@/);
@@ -407,6 +413,95 @@ describe("감상평과 좋아요", () => {
     member.list.mockResolvedValue({ data: null, error: { code: "23505", message: "dup" } });
     expect(await reviews.likeReview("5", actor, "t")).toEqual({ liked: true, likeCount: 2 });
     expect(member.query.insert).toHaveBeenCalledWith({ review_id: 5, user_id: actor.id });
+  });
+});
+
+describe("문장 모으기", () => {
+  const quoteRow = { id: 9, user_id: otherId, book_id: 7, body: "옮겨 적은 문장", page: 92, like_count: 3, created_at: "2026-12-01" };
+  test("남기는 사람은 검증한 계정이고, 좋아요 수 같은 관리 값은 입력에서 받지 않으며, 회원 토큰으로 넣는다", async () => {
+    member.query.single.mockResolvedValue({ data: { ...quoteRow, user_id: actor.id }, error: null });
+    const quote = await quotes.createQuote({ bookId: 7, body: "  옮겨 적은 문장  ", page: "92", user_id: otherId, like_count: 100 }, actor, "member-token");
+    expect(getUserSupabase).toHaveBeenCalledWith("member-token");
+    expect(member.client.from).toHaveBeenCalledWith("quotes");
+    expect(member.query.insert).toHaveBeenCalledWith({ user_id: actor.id, book_id: 7, body: "옮겨 적은 문장", page: 92 });
+    expect(quote).toMatchObject({ id: 9, bookId: 7, userId: actor.id, authorName: actor.name, page: 92, likeCount: 3 });
+    // 쪽수는 선택이다
+    await quotes.createQuote({ bookId: 7, body: "쪽수 없는 문장" }, actor, "t");
+    expect(member.query.insert).toHaveBeenLastCalledWith({ user_id: actor.id, book_id: 7, body: "쪽수 없는 문장", page: null });
+    // 500자까지 받는다
+    await quotes.createQuote({ bookId: 7, body: "가".repeat(500) }, actor, "t");
+    expect(member.query.insert).toHaveBeenCalledTimes(3);
+  });
+  test.each([
+    ["문장 없음", { bookId: 7 }],
+    ["빈 문장", { bookId: 7, body: "   " }],
+    ["501자", { bookId: 7, body: "가".repeat(501) }],
+    ["쪽수 0", { bookId: 7, body: "문장", page: 0 }],
+    ["쪽수 10000", { bookId: 7, body: "문장", page: 10000 }],
+    ["쪽수 1.5", { bookId: 7, body: "문장", page: 1.5 }],
+    ["쪽수가 글자", { bookId: 7, body: "문장", page: "구십이" }],
+    ["책 번호 없음", { body: "문장" }],
+    ["배열", ["문장"]],
+  ])("잘못된 입력(%s)은 DB에 보내지 않고 400이다", async (_label, input) => {
+    await expect(quotes.createQuote(input, actor, "t")).rejects.toMatchObject({ statusCode: 400 });
+    expect(member.query.insert).not.toHaveBeenCalled();
+  });
+  test("내 책장에 없는 책에는 남길 수 없다(외래 키 오류 → 400 안내)", async () => {
+    member.query.single.mockResolvedValue({ data: null, error: { code: "23503", message: "fk" } });
+    await expect(quotes.createQuote({ bookId: 7, body: "문장" }, actor, "t")).rejects.toMatchObject({
+      statusCode: 400,
+      message: "내 책장에 꽂은 책에만 문장을 남길 수 있습니다.",
+    });
+  });
+  test("책에서 모인 문장은 방문자 권한(RLS)으로 읽고 남긴 사람의 닉네임만 붙인다", async () => {
+    visitor.list.mockResolvedValue({ data: [quoteRow], error: null });
+    service.list.mockResolvedValue({ data: [{ id: otherId, name: "다른 회원" }], error: null });
+    const list = await quotes.listQuotesOfBook("7");
+    expect(visitor.client.from).toHaveBeenCalledWith("quotes");
+    expect(service.client.from).not.toHaveBeenCalledWith("quotes");
+    expect(visitor.query.order).toHaveBeenNthCalledWith(1, "like_count", { ascending: false });
+    expect(list).toEqual([expect.objectContaining({ id: 9, bookId: 7, authorName: "다른 회원", body: "옮겨 적은 문장", page: 92, likeCount: 3 })]);
+    expect(JSON.stringify(list)).not.toMatch(/email|@/);
+    for (const bad of [undefined, ["7"], "abc", "0"]) await expect(quotes.listQuotesOfBook(bad)).rejects.toMatchObject({ statusCode: 400 });
+  });
+  test("회원이 모은 문장에는 어느 책인지 함께 오고, 없는 회원·정지된 회원·이상한 주소는 404다", async () => {
+    visitor.list.mockResolvedValue({ data: [quoteRow], error: null });
+    service.query.maybeSingle.mockResolvedValue({ data: { name: "책장 주인" }, error: null });
+    service.list.mockResolvedValue({ data: [bookRow], error: null });
+    const result = await quotes.listQuotesOfUser(otherId);
+    expect(result.owner).toEqual({ id: otherId, name: "책장 주인" });
+    expect(result.quotes[0]).toMatchObject({ id: 9, authorName: "책장 주인", book: { id: 7, title: "채식주의자", author: "한강 저" } });
+    expect(JSON.stringify(result)).not.toMatch(/email|@/);
+    // 정지된 회원(활성 프로필이 없음)
+    service.query.maybeSingle.mockResolvedValue({ data: null, error: null });
+    await expect(quotes.listQuotesOfUser(otherId)).rejects.toMatchObject({ statusCode: 404 });
+    // 주소가 회원 ID 모양이 아니면 DB에 묻지 않는다
+    jest.clearAllMocks();
+    for (const bad of ["", "abc", "1 or 1=1", undefined, ["x"]]) await expect(quotes.listQuotesOfUser(bad)).rejects.toMatchObject({ statusCode: 404 });
+    expect(getSupabase).not.toHaveBeenCalled();
+  });
+  test("지우기: 없는 문장은 404, 남의 문장은 RLS가 막아 0행 → 403, 본인(또는 관리자)은 지워진다", async () => {
+    service.query.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+    await expect(quotes.deleteQuote("9", "t")).rejects.toMatchObject({ statusCode: 404 });
+    service.query.maybeSingle.mockResolvedValue({ data: quoteRow, error: null });
+    member.query.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+    await expect(quotes.deleteQuote("9", "member-token")).rejects.toMatchObject({ statusCode: 403 });
+    member.query.maybeSingle.mockResolvedValueOnce({ data: { id: 9 }, error: null });
+    await expect(quotes.deleteQuote("9", "member-token")).resolves.toBeUndefined();
+    expect(getUserSupabase).toHaveBeenLastCalledWith("member-token");
+  });
+  test("좋아요: 자기 문장에는 누를 수 없고, 이미 누른 것은 그대로 성공이며, 수는 DB가 센 값을 돌려준다", async () => {
+    service.query.maybeSingle.mockResolvedValue({ data: { ...quoteRow, user_id: actor.id }, error: null });
+    await expect(quotes.likeQuote("9", actor, "t")).rejects.toMatchObject({ statusCode: 403 });
+    expect(member.client.from).not.toHaveBeenCalled();
+    service.query.maybeSingle.mockResolvedValue({ data: { ...quoteRow, like_count: 4 }, error: null });
+    member.query.insert.mockReturnValueOnce(Promise.resolve({ error: { code: "23505", message: "dup" } }));
+    expect(await quotes.likeQuote("9", actor, "member-token")).toEqual({ liked: true, likeCount: 4 });
+    expect(member.query.insert).toHaveBeenCalledWith({ quote_id: 9, user_id: actor.id });
+    // 정책이 막으면(자기 문장) 403
+    member.query.insert.mockReturnValueOnce(Promise.resolve({ error: { code: "42501", message: "rls" } }));
+    await expect(quotes.likeQuote("9", actor, "t")).rejects.toMatchObject({ statusCode: 403 });
+    expect(await quotes.unlikeQuote("9", actor, "t")).toEqual({ liked: false, likeCount: 4 });
   });
 });
 

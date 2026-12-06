@@ -472,6 +472,105 @@ test("무작위 책장을 한 번에 받는 함수: 고른 책장의 내용까�
   await assert.rejects(db.query("select public.chaekdeung_random_shelf_view(null,null,3)"), { code: "42501" });
 });
 
+test("문장: 내 책장에 꽂은 책에만 여러 개 남기고, 길이와 쪽수를 지키며, 책을 빼면 함께 지워진다", async () => {
+  await shelve(memberA, bookId, "to_read");
+  await actAs(memberA);
+  // 읽기 상태와 상관없이, 한 책에 여러 개
+  await db.query("insert into public.quotes(book_id, body, page) values ($1,'첫 문장',12),($1,'둘째 문장',null)", [bookId]);
+  assert.equal((await rowsOf("select 1 from public.quotes where user_id=$1 and book_id=$2", [memberA, bookId])).length, 2);
+  // 책장에 없는 책에는 남길 수 없다(외래 키)
+  await assert.rejects(db.query("insert into public.quotes(book_id, body) values ($1,'없는 책')", [spinelessId]), { code: "23503" });
+  // 1~500자, 쪽수 1~9999
+  await assert.rejects(db.query("insert into public.quotes(book_id, body) values ($1,'   ')", [bookId]), { code: "23514" });
+  await assert.rejects(db.query("insert into public.quotes(book_id, body) values ($1,$2)", [bookId, "가".repeat(501)]), { code: "23514" });
+  await db.query("insert into public.quotes(book_id, body) values ($1,$2)", [bookId, "가".repeat(500)]);
+  for (const page of [0, 10000, -3]) await assert.rejects(db.query("insert into public.quotes(book_id, body, page) values ($1,'쪽',$2)", [bookId, page]), { code: "23514" });
+  // 좋아요 수나 남긴 날을 직접 넣거나 고칠 수 없고, 문장을 고치는 권한도 없다
+  await assert.rejects(db.query("insert into public.quotes(book_id, body, like_count) values ($1,'조작',99)", [bookId]), { code: "42501" });
+  await assert.rejects(db.query("update public.quotes set body='고침'"), { code: "42501" });
+  await assert.rejects(db.query("update public.quotes set like_count=99"), { code: "42501" });
+  // 책장에서 책을 빼면 그 책의 내 문장도 함께 지워진다
+  assert.equal(await affected("delete from public.shelf_items where user_id=$1 and book_id=$2", [memberA, bookId]), 1);
+  await db.exec("reset role");
+  assert.equal((await rowsOf("select 1 from public.quotes")).length, 0);
+});
+test("RLS: 문장은 누구나 읽고, 남의 이름으로 남기거나 남의 문장을 지울 수 없으며, 관리자는 지울 수 있다. 정지된 회원의 문장은 가려진다", async () => {
+  await shelve(memberA, bookId, "done");
+  await shelve(memberB, bookId, "done");
+  await db.query("insert into public.quotes(user_id, book_id, body) values ($1,$2,'A의 문장'),($3,$2,'B의 문장')", [memberA, bookId, memberB]);
+  const bodies = async (who: string | null) => {
+    await actAs(who);
+    const list = (await rowsOf<{ body: string }>("select body from public.quotes order by body")).map((row) => row.body);
+    await db.exec("reset role");
+    return list;
+  };
+  assert.deepEqual(await bodies(null), ["A의 문장", "B의 문장"]); // 비회원도 읽는다
+  await actAs(memberB);
+  // 남의 이름으로 남길 수 없고, 남의 문장은 지워지지 않는다(0행)
+  await assert.rejects(db.query("insert into public.quotes(user_id, book_id, body) values ($1,$2,'사칭')", [memberA, bookId]), { code: "42501" });
+  assert.equal(await affected("delete from public.quotes where user_id=$1", [memberA]), 0);
+  // 본인 문장은 지운다
+  assert.equal(await affected("delete from public.quotes where user_id=$1", [memberB]), 1);
+  // 비회원은 남기거나 지울 수 없다
+  await actAs(null);
+  await assert.rejects(db.query("insert into public.quotes(user_id, book_id, body) values ($1,$2,'비회원')", [memberA, bookId]), { code: "42501" });
+  await assert.rejects(db.query("delete from public.quotes"), { code: "42501" });
+  // 정지된 회원의 문장은 본인과 관리자에게만 보인다
+  await db.exec("reset role");
+  await db.query("select public.chaekdeung_set_user_active($1,false)", [memberA]);
+  assert.deepEqual(await bodies(null), []);
+  assert.deepEqual(await bodies(memberB), []);
+  assert.deepEqual(await bodies(memberA), ["A의 문장"]);
+  assert.deepEqual(await bodies(adminId), ["A의 문장"]);
+  await db.query("select public.chaekdeung_set_user_active($1,true)", [memberA]);
+  // 관리자는 남의 문장을 지울 수 있다
+  await actAs(adminId);
+  assert.equal(await affected("delete from public.quotes where user_id=$1", [memberA]), 1);
+});
+test("문장 좋아요: 자기 문장에는 누를 수 없고 한 번만 눌리며, 좋아요 수는 트리거가 맞춘다", async () => {
+  await shelve(memberA, bookId, "done");
+  await db.query("insert into public.quotes(user_id, book_id, body) values ($1,$2,'A의 문장')", [memberA, bookId]);
+  const quoteId = (await rowsOf<{ id: number }>("select id from public.quotes"))[0].id;
+  const likeCount = async () => {
+    await db.exec("reset role");
+    return (await rowsOf<{ like_count: number }>("select like_count from public.quotes where id=$1", [quoteId]))[0].like_count;
+  };
+  await actAs(memberA);
+  await assert.rejects(db.query("insert into public.quote_likes(quote_id) values ($1)", [quoteId]), { code: "42501" });
+  await actAs(memberB);
+  await db.query("insert into public.quote_likes(quote_id) values ($1)", [quoteId]);
+  await assert.rejects(db.query("insert into public.quote_likes(quote_id) values ($1)", [quoteId]), { code: "23505" });
+  // 남의 이름으로 누를 수 없다
+  await assert.rejects(db.query("insert into public.quote_likes(quote_id, user_id) values ($1,$2)", [quoteId, memberC]), { code: "42501" });
+  assert.equal(await likeCount(), 1);
+  await actAs(memberC);
+  await db.query("insert into public.quote_likes(quote_id) values ($1)", [quoteId]);
+  // 내가 누른 좋아요만 읽히고, 남의 좋아요는 취소할 수 없다
+  assert.equal((await rowsOf("select 1 from public.quote_likes")).length, 1);
+  assert.equal(await affected("delete from public.quote_likes where user_id=$1", [memberB]), 0);
+  assert.equal(await likeCount(), 2);
+  await actAs(memberB);
+  assert.equal(await affected("delete from public.quote_likes where quote_id=$1", [quoteId]), 1);
+  assert.equal(await likeCount(), 1);
+  // 비회원은 누를 수 없다
+  await actAs(null);
+  await assert.rejects(db.query("insert into public.quote_likes(quote_id, user_id) values ($1,$2)", [quoteId, memberB]), { code: "42501" });
+});
+test("책장 보기에는 주인이 모은 문장의 수가 책장 전체와 책마다 함께 온다", async () => {
+  await shelve(memberA, bookId, "done");
+  await shelve(memberA, spinelessId, "to_read");
+  await shelve(memberB, bookId, "done");
+  await db.query("insert into public.quotes(user_id, book_id, body) values ($1,$2,'하나'),($1,$2,'둘'),($1,$3,'셋'),($4,$2,'B의 문장')", [memberA, bookId, spinelessId, memberB]);
+  await asService();
+  const [{ shelf }] = await rowsOf<{ shelf: { quote_count: number; items: { book: { id: number }; quote_count: number }[] } }>(
+    "select public.chaekdeung_shelf_view($1) as shelf", [memberA],
+  );
+  assert.equal(Number(shelf.quote_count), 3);
+  assert.deepEqual(shelf.items.map((item) => [item.book.id, Number(item.quote_count)]).sort(), [[bookId, 2], [spinelessId, 1]].sort());
+  const [{ shelf: other }] = await rowsOf<{ shelf: { quote_count: number } }>("select public.chaekdeung_shelf_view($1) as shelf", [memberB]);
+  assert.equal(Number(other.quote_count), 1);
+});
+
 test("책장 찾기: 닉네임의 일부로 찾고, 정지된 회원과 빈 책장은 빼며, 책 많은 순으로 앞쪽 책만 담아 준다", async () => {
   const titles = (await rowsOf<{ id: number }>("select id from public.books order by id limit 10")).map((row) => row.id);
   // 회원A 10권(2권은 다 읽음), 회원B 3권, 회원C는 닉네임을 바꾸고 1권, 관리자는 0권

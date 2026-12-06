@@ -87,7 +87,7 @@ async function main() {
   const booksToRestore = new Map<number, SpineFields>();
   const publishedImages: string[] = [];
   const addedBookIds: number[] = [];
-  const TABLES = ["profiles", "books", "shelf_items", "reviews", "review_likes", "shelf_follows", "recommendations", "spine_submissions"] as const;
+  const TABLES = ["profiles", "books", "shelf_items", "reviews", "review_likes", "quotes", "quote_likes", "shelf_follows", "recommendations", "spine_submissions"] as const;
   const countRows = async () => {
     const counts: Record<string, number> = {};
     for (const table of TABLES) {
@@ -171,6 +171,39 @@ async function main() {
     const bookListed = rankedBooks.some((entry) => entry.id === bookId) || (rankedBooks.length === 50 && rankedBooks[49].shelfCount >= detail.body.data.shelfCount);
     check("가장 많이 꽂힌 책 TOP은 많이 꽂힌 순서이고, 꽂은 책이 들어간다", booksInOrder && bookListed, `${rankedBooks.length}권, 1위 ${rankedBooks[0]?.shelfCount}명`);
     check("책 상세에 꽂은 사람 수와 감상평 수가 나온다", detail.body.data.shelfCount >= 1 && detail.body.data.reviewCount >= 1, `${detail.body.data.shelfCount}명이 꽂음, 감상평 ${detail.body.data.reviewCount}편`);
+
+    // ── 문장 모으기 ──────────────────────────────────────────────────────────
+    console.log("\n[4-1] 문장 모으기 → 좋아요");
+    const quoteMark = `문장-${run}`;
+    const quote = await api("POST", "/api/quotes", tokens.a, { bookId, body: `${quoteMark} 첫째 문장`, page: 92 });
+    const secondQuote = await api("POST", "/api/quotes", tokens.a, { bookId, body: `${quoteMark} 둘째 문장` });
+    check("내 책장에 꽂은 책에 문장을 여러 개 남긴다(쪽수는 선택)", quote.status === 201 && quote.body.data.page === 92 && quote.body.data.authorName === "검증 회원A" && secondQuote.status === 201 && secondQuote.body.data.page === null);
+    check("책장에 없는 책에는 문장을 남길 수 없다(400)", (await api("POST", "/api/quotes", tokens.b, { bookId, body: "꽂지 않은 책의 문장" })).status === 400);
+    check(
+      "문장은 1~500자, 쪽수는 1~9999만 받는다(400)",
+      (await api("POST", "/api/quotes", tokens.a, { bookId, body: "가".repeat(501) })).status === 400 &&
+        (await api("POST", "/api/quotes", tokens.a, { bookId, body: "   " })).status === 400 &&
+        (await api("POST", "/api/quotes", tokens.a, { bookId, body: "쪽수", page: 0 })).status === 400,
+    );
+    const bookQuotes = await api("GET", `/api/quotes?bookId=${bookId}`);
+    const memberQuotes = await api("GET", `/api/quotes?userId=${ids.a}`);
+    check(
+      "비회원이 그 책에서 모인 문장과 그 회원이 모은 문장을 읽는다(이메일 없음, 어느 책인지 함께)",
+      bookQuotes.status === 200 &&
+        bookQuotes.body.data.filter((entry: { body: string }) => entry.body.startsWith(quoteMark)).length === 2 &&
+        memberQuotes.status === 200 &&
+        memberQuotes.body.owner?.name === "검증 회원A" &&
+        memberQuotes.body.data.length === 2 &&
+        memberQuotes.body.data[0].book?.id === bookId &&
+        !JSON.stringify([bookQuotes.body, memberQuotes.body]).includes("@example.com"),
+    );
+    check("다른 회원은 남의 문장을 지울 수 없고(403), 자기 문장에는 좋아요를 누를 수 없다(403)", (await api("DELETE", `/api/quotes/${quote.body.data.id}`, tokens.b)).status === 403 && (await api("POST", `/api/quotes/${quote.body.data.id}/like`, tokens.a)).status === 403);
+    const quoteLike = await api("POST", `/api/quotes/${quote.body.data.id}/like`, tokens.b);
+    const quoteLikeAgain = await api("POST", `/api/quotes/${quote.body.data.id}/like`, tokens.b);
+    check("다른 회원이 좋아요를 누르면 1이 되고 두 번 눌러도 1이며, 좋아요 많은 문장이 먼저 나온다", quoteLike.body.data?.likeCount === 1 && quoteLikeAgain.body.data?.likeCount === 1 && (await api("GET", `/api/quotes?bookId=${bookId}`)).body.data[0].id === quote.body.data.id && (await api("GET", "/api/quotes/liked", tokens.b)).body.data.includes(quote.body.data.id));
+    const shelfWithQuotes = (await api("GET", "/api/shelf", tokens.a)).body.data;
+    check("내 책장과 남이 보는 책장에 모은 문장 수가 함께 온다", shelfWithQuotes[0]?.quoteCount === 2 && (await api("GET", `/api/shelves/${ids.a}`)).body.data.quoteCount === 2);
+    check("본인은 자기 문장을 지운다", (await api("DELETE", `/api/quotes/${secondQuote.body.data.id}`, tokens.a)).status === 204 && (await api("GET", `/api/quotes?userId=${ids.a}`)).body.data.length === 1);
 
     // ── 남의 책장 보기, 팔로우, 남의 책장에서 꽂기 ───────────────────────────
     console.log("\n[5] 남의 책장 보기 · 팔로우 · 남의 책장에서 꽂기");
@@ -284,6 +317,7 @@ async function main() {
     check("회원은 회원 목록을 볼 수 없고(403) 관리자는 본다", (await api("GET", "/api/users/all", tokens.b)).status === 403 && (await api("GET", "/api/users/all", tokens.admin)).status === 200);
     check("회원은 책 정보를 고칠 수 없다(403)", (await api("PUT", `/api/books/${bookId}`, tokens.b, { title: "회원이 고침" })).status === 403);
     check("관리자는 다른 회원의 감상평을 지울 수 있다", (await api("DELETE", `/api/reviews/${review.body.data.id}`, tokens.admin)).status === 204);
+    check("관리자는 다른 회원의 문장을 지울 수 있다", (await api("DELETE", `/api/quotes/${quote.body.data.id}`, tokens.admin)).status === 204 && (await api("GET", `/api/quotes?bookId=${bookId}`)).body.data.every((entry: { id: number }) => entry.id !== quote.body.data.id));
     const lastWords = await api("POST", "/api/reviews", tokens.b, { bookId, body: "정지되기 전에 쓴 감상평" });
     const countBefore = (await api("GET", `/api/books/${bookId}`)).body.data.reviewCount;
     const suspended = await api("PUT", `/api/users/${ids.b}/active`, tokens.admin, { isActive: false });

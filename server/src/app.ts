@@ -6,6 +6,7 @@ import createBooksRouter from "./routes/books.routes";
 import createShelfRouter from "./routes/shelf.routes";
 import createShelvesRouter from "./routes/shelves.routes";
 import createReviewsRouter from "./routes/reviews.routes";
+import createQuotesRouter from "./routes/quotes.routes";
 import followsRouter from "./routes/follows.routes";
 import createRecommendationsRouter from "./routes/recommendations.routes";
 import createSpineSubmissionsRouter from "./routes/spineSubmissions.routes";
@@ -57,6 +58,7 @@ export default function createApp(): Express {
   app.use("/api/shelf", createShelfRouter());
   app.use("/api/shelves", createShelvesRouter());
   app.use("/api/reviews", createReviewsRouter());
+  app.use("/api/quotes", createQuotesRouter());
   app.use("/api/follows", followsRouter);
   app.use("/api/recommendations", createRecommendationsRouter());
   app.use("/api/spine-submissions", createSpineSubmissionsRouter());

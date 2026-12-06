@@ -32,19 +32,22 @@ function toSharedShelf(data: SharedShelfJson, viewer?: AppUser) {
     ownerId: data.owner_id,
     ownerName: data.owner_name,
     followerCount: Number(data.follower_count),
+    // 책장 주인이 모은 문장의 수(책장 머리의 숫자 줄에 씁니다)
+    quoteCount: Number(data.quote_count ?? 0),
     viewer: {
       isOwner: viewer?.id === data.owner_id,
       followId: data.viewer_follow_id === null ? null : Number(data.viewer_follow_id),
     },
-    items: data.items.map(
-      (item) =>
-        new ShelfItem(
-          item,
-          Book.fromDatabase(item.book),
-          shelfReview(item.review),
-          item.recommended_by_name ? { name: item.recommended_by_name } : null,
-        ),
-    ),
+    items: data.items.map((item) => {
+      const shelfItem = new ShelfItem(
+        item,
+        Book.fromDatabase(item.book),
+        shelfReview(item.review),
+        item.recommended_by_name ? { name: item.recommended_by_name } : null,
+      );
+      shelfItem.quoteCount = Number(item.quote_count ?? 0);
+      return shelfItem;
+    }),
     // 책장이 받은(결정을 기다리는) 추천. 메모는 책장 주인과 쓴 사람이 볼 때만 들어 있습니다.
     recommendations: data.recommendations.map((item) => ({
       id: Number(item.id),

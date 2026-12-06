@@ -20,6 +20,7 @@ declare
   review bigint;
   rec bigint;
   spine bigint;
+  quote bigint;
   n int;
   txt text;
   results jsonb := '[]'::jsonb;
@@ -130,6 +131,28 @@ begin
     step:=step+1; results:=results||jsonb_build_object('step',step,'actor','비회원','action','정지된 A의 책장·감상평 읽기','expected','차단 (0행)','actual',n||'행 조회','pass',n=0);
     reset role;
     perform public.chaekdeung_set_user_active(member_a, true);
+
+    -- 5-3) 문장: A가 꽂은 책에 문장을 남김. A는 자기 문장에 좋아요를 누를 수 없고,
+    --      B는 A의 문장을 지우거나 자기 책장에 없는 책에 문장을 남길 수 없음
+    set local role authenticated;
+    perform set_config('request.jwt.claims', json_build_object('sub',member_a,'role','authenticated')::text, true);
+    insert into public.quotes(book_id, body, page) values (book, 'RLS 검증 문장', 12) returning id into quote;
+    begin
+      insert into public.quote_likes(quote_id) values (quote);
+      step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원A','action','자기 문장에 좋아요','expected','차단','actual','허용됨','pass',false);
+    exception when insufficient_privilege then
+      step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원A','action','자기 문장에 좋아요','expected','차단','actual','차단 (42501)','pass',true);
+    end;
+    perform set_config('request.jwt.claims', json_build_object('sub',member_b,'role','authenticated')::text, true);
+    delete from public.quotes where id=quote; get diagnostics n = row_count;
+    step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원B','action','A의 문장 지우기','expected','차단 (0행)','actual',n||'행 삭제','pass',n=0);
+    begin
+      insert into public.quotes(book_id, body) values (book, 'B가 꽂지 않은 책의 문장');
+      step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원B','action','책장에 없는 책에 문장 남기기','expected','차단','actual','허용됨','pass',false);
+    exception when foreign_key_violation then
+      step:=step+1; results:=results||jsonb_build_object('step',step,'actor','회원B','action','책장에 없는 책에 문장 남기기','expected','차단','actual','차단 (23503)','pass',true);
+    end;
+    reset role;
 
     -- 6) 추천: B가 A의 책장에 책을 추천하고, 메모는 제3자(관리자가 아닌 다른 회원)에게 보이지 않으며, 결정은 A만
     select id into rec from public.chaekdeung_create_recommendation(member_a, member_b,

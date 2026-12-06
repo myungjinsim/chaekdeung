@@ -66,6 +66,22 @@ export type ReviewLikeRow = {
   user_id: string;
   created_at: string;
 };
+// 책에서 옮겨 적은 문장(책마다 여러 개). 쪽수는 선택입니다.
+export type QuoteRow = {
+  id: number;
+  user_id: string;
+  book_id: number;
+  body: string;
+  page: number | null;
+  like_count: number;
+  created_at: string;
+};
+export type QuoteInsert = Pick<QuoteRow, "user_id" | "book_id" | "body"> & Partial<Pick<QuoteRow, "page" | "created_at">>;
+export type QuoteLikeRow = {
+  quote_id: number;
+  user_id: string;
+  created_at: string;
+};
 export type ShelfFollowRow = {
   id: number;
   follower_id: string;
@@ -110,6 +126,8 @@ export type SharedShelfJson = {
   owner_name: string;
   follower_count: number;
   viewer_follow_id: number | null;
+  // 이 회원이 모은 문장의 수(문장 표가 생기기 전의 DB에서는 오지 않습니다)
+  quote_count?: number;
   items: {
     id: number;
     status: ShelfStatus;
@@ -118,6 +136,7 @@ export type SharedShelfJson = {
     book: BookRow;
     review: ReviewJson | null;
     recommended_by_name: string | null;
+    quote_count?: number;
   }[];
   recommendations: {
     id: number;
@@ -161,6 +180,8 @@ export interface Database {
       shelf_items: Table<ShelfItemRow, ShelfItemInsert, Partial<Pick<ShelfItemRow, "status">>>;
       reviews: Table<ReviewRow, ReviewInsert, Partial<Pick<ReviewRow, "body" | "rating">>>;
       review_likes: Table<ReviewLikeRow, Pick<ReviewLikeRow, "review_id" | "user_id">>;
+      quotes: Table<QuoteRow, QuoteInsert, Record<never, never>>;
+      quote_likes: Table<QuoteLikeRow, Pick<QuoteLikeRow, "quote_id" | "user_id">>;
       shelf_follows: Table<ShelfFollowRow, Pick<ShelfFollowRow, "follower_id" | "owner_id">>;
       recommendations: Table<RecommendationRow, RecommendationRow, Partial<Pick<RecommendationRow, "memo">>>;
       spine_submissions: Table<

@@ -6,6 +6,7 @@ jest.mock("../src/services/books.service");
 jest.mock("../src/services/shelf.service");
 jest.mock("../src/services/shelves.service");
 jest.mock("../src/services/reviews.service");
+jest.mock("../src/services/quotes.service");
 jest.mock("../src/services/follows.service");
 jest.mock("../src/services/recommendations.service");
 jest.mock("../src/services/spineSubmissions.service");
@@ -15,6 +16,7 @@ import createApp from "../src/app";
 import { getSupabase } from "../src/config/supabase";
 import * as books from "../src/services/books.service";
 import * as recommendations from "../src/services/recommendations.service";
+import * as quotes from "../src/services/quotes.service";
 import * as reviews from "../src/services/reviews.service";
 import * as shelf from "../src/services/shelf.service";
 import * as shelves from "../src/services/shelves.service";
@@ -57,6 +59,7 @@ const publicRoutes = [
   "/api/books/7",
   "/api/reviews?bookId=7",
   "/api/reviews/popular",
+  "/api/quotes?bookId=7",
   "/api/shelves/random",
   "/api/shelves/22222222-2222-4222-8222-222222222222",
   "/api/shelves?q=%EC%B1%85",
@@ -83,6 +86,11 @@ const memberRoutes: [string, string][] = [
   ["delete", "/api/reviews/5"],
   ["post", "/api/reviews/5/like"],
   ["delete", "/api/reviews/5/like"],
+  ["get", "/api/quotes/liked"],
+  ["post", "/api/quotes"],
+  ["delete", "/api/quotes/9"],
+  ["post", "/api/quotes/9/like"],
+  ["delete", "/api/quotes/9/like"],
   ["get", "/api/follows"],
   ["post", "/api/follows"],
   ["delete", "/api/follows/2"],
@@ -159,6 +167,29 @@ test("책장 찾기는 비회원도 쓸 수 있고 검색어와 보는 사람을
   // 횟수는 로그인한 회원은 회원별로, 비회원은 접속한 곳별로 셉니다. 비회원으로 40번째까지는 되고 41번째에 막힙니다.
   for (let count = 2; count <= 40; count++) expect((await request(app).get("/api/shelves?q=a")).status).toBe(200);
   expect((await request(app).get("/api/shelves?q=a")).status).toBe(429);
+});
+
+test("문장 목록은 비회원도 읽고, bookId와 userId 가운데 하나만 받는다", async () => {
+  const owner = "22222222-2222-4222-8222-222222222222";
+  jest.mocked(quotes.listQuotesOfBook).mockResolvedValue([]);
+  jest.mocked(quotes.listQuotesOfUser).mockResolvedValue({ owner: { id: owner, name: "책장 주인" }, quotes: [] });
+  expect((await request(app).get("/api/quotes?bookId=7")).body).toEqual({ data: [] });
+  expect(quotes.listQuotesOfBook).toHaveBeenCalledWith("7");
+  // 회원이 모은 문장에는 책장 주인의 ID와 닉네임이 함께 온다(이메일 없음)
+  expect((await request(app).get(`/api/quotes?userId=${owner}`)).body).toEqual({ data: [], owner: { id: owner, name: "책장 주인" } });
+  expect(quotes.listQuotesOfUser).toHaveBeenCalledWith(owner);
+  expect((await request(app).get("/api/quotes")).status).toBe(400);
+  expect((await request(app).get(`/api/quotes?bookId=7&userId=${owner}`)).status).toBe(400);
+  expect(client.auth.getUser).not.toHaveBeenCalled();
+});
+test("문장 남기기·좋아요는 요청 본문의 ID가 아니라 검증한 계정과 토큰을 서비스에 넘긴다", async () => {
+  const forged = { bookId: 7, body: "문장", user_id: "99999999-9999-4999-8999-999999999999", like_count: 100 };
+  await request(app).post("/api/quotes").set("Authorization", "Bearer member-token").send(forged);
+  expect(quotes.createQuote).toHaveBeenCalledWith(forged, expect.objectContaining({ id: profile.id }), "member-token");
+  await request(app).post("/api/quotes/9/like").set("Authorization", "Bearer member-token").send({ user_id: forged.user_id });
+  expect(quotes.likeQuote).toHaveBeenCalledWith("9", expect.objectContaining({ id: profile.id }), "member-token");
+  await request(app).delete("/api/quotes/9").set("Authorization", "Bearer member-token");
+  expect(quotes.deleteQuote).toHaveBeenCalledWith("9", "member-token");
 });
 
 // 실제 토큰과 같은 모양(JWT)으로, 가운데 조각에 회원 ID(sub)를 적어 만듭니다. 서버는 이 값을 믿지 않습니다.

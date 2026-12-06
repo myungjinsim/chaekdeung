@@ -30,6 +30,7 @@
 - **내 책장에 꽂기**: 예스24에서 책을 찾아 [읽을 책으로] 또는 [다 읽은 책으로] 꽂습니다. 남의 책장에서 본 책을 꽂으면 어느 책장에서 발견했는지 남습니다.
 - **책장 정리**: 내 책장의 책등을 꾹 눌러 좌우로 끌면 순서가 바뀝니다(키보드는 스페이스로 집고 좌우 화살표). 이 순서가 그 책장의 순서라서 남이 볼 때도 주인이 정한 대로 꽂혀 있습니다.
 - **독서 기록**: 읽을 책 / 읽는 중 / 다 읽음. 다 읽으면 책등이 차오릅니다. 책 상세에서 감상평을 쓰고, 다른 사람의 감상평에 좋아요를 누릅니다.
+- **문장 모으기**: 내 책장에 꽂은 책에서 옮겨 적고 싶은 문장을 여러 개 남깁니다(쪽수는 선택). 문장은 책 상세에 모여 누구나 읽고, 다른 사람의 문장에 좋아요를 누릅니다.
 - **인기 TOP**: 가장 많이 꽂힌 책, 좋아요 많은 감상평.
 - **팔로우**: 마음에 드는 책장을 팔로우하고 한 화면에 모아 봅니다.
 - **책 추천**: 남의 책장에 책을 메모(추천 이유)와 함께 추천합니다. 추천한 책은 선반 끝에 눕혀 쌓이고, 책장 주인이 눌러서 메모를 읽고 꽂을지 돌려보낼지 정합니다.
@@ -51,7 +52,7 @@
 ```
 client/     화면 (Vercel에 배포)
 server/     API 서버 (Render에 배포)
-supabase/   schema.sql(표 8개·함수·RLS) · seed.sql(책 273권) · seed-books.json(예스24에서 받아 고정한 책 정보) · rls-verify.sql(권한 검증)
+supabase/   schema.sql(표 10개·함수·RLS) · seed.sql(책 273권) · seed-books.json(예스24에서 받아 고정한 책 정보) · rls-verify.sql(권한 검증)
 local/      Docker 없이 로컬에서 Supabase 자리를 대신하는 개발용 묶음
 docs/       스펙.md · 구조요약.md · 설계.md · 보안.md · 스크린샷
 AGENTS.md   AI 도구에게 주는 작업 지침(CLAUDE.md는 이 파일을 가리킵니다)
@@ -90,8 +91,8 @@ cd server && npm run demo:seed     # 로그인 정보는 server/.env.demo-accoun
 ## 테스트
 
 ```bash
-cd server && npm test            # jest 234건 + PGlite SQL 42건
-cd server && npm run verify:flow # 띄워 둔 서버에 실제 요청 68건 (예스24 검색 포함)
+cd server && npm test            # jest 262건 + PGlite SQL 46건
+cd server && npm run verify:flow # 띄워 둔 서버에 실제 요청 77건 (예스24 검색 포함)
 cd client && npm test            # 화면 계산 22건
 cd client && npm run lint
 ```
@@ -100,10 +101,10 @@ cd client && npm run lint
 
 | 무엇 | 결과 |
 | --- | --- |
-| 서버 (jest + supertest) | 234건 통과, 실패 0 |
-| DB (PGlite에 실제 SQL: 제약·RLS·승인 트랜잭션·순서 바꾸기·책장 찾기) | 42건 통과, 실패 0 |
+| 서버 (jest + supertest) | 262건 통과, 실패 0 |
+| DB (PGlite에 실제 SQL: 제약·RLS·승인 트랜잭션·순서 바꾸기·책장 찾기·문장) | 46건 통과, 실패 0 |
 | 화면 계산 (책등 치수, 순서 바꾸기 자리 계산, 로그인 뒤 돌아갈 주소) | 22건 통과, 실패 0 |
-| 띄운 서버에 실제 요청 (가입부터 승인·정지까지, 예스24 검색 포함) | 68건 통과, 실패 0 |
+| 띄운 서버에 실제 요청 (가입부터 승인·정지까지, 예스24 검색 포함) | 77건 통과, 실패 0 |
 | 타입 검사 · lint · build | 오류 없음 |
 
 배포한 뒤에는 같은 흐름 검증을 실제 서버(https://chaekdeung-api.onrender.com, Supabase 서울)를 상대로 돌려 68건이 모두 통과했습니다(2026-12-06). 임시 계정 3개로만 쓰고 지웠으며, 끝난 뒤 표 8개의 행 수가 시작 전과 같았습니다. 예스24 검색, 닉네임으로 책장 찾기, 책등 사진을 Storage에 올리고 승인하기, 계정 정지까지 포함합니다.
@@ -115,7 +116,7 @@ cd client && npm run lint
 | 서비스의 입력 검증과 권한 처리(403/404/409) | `server/tests/services.test.ts` |
 | 주소별 권한(401/403), 요청 횟수 제한, 업로드 크기 제한 | `server/tests/api.test.ts` |
 | 예스24 검색·상세 읽기(실제 페이지 조각), 책등 사진 판별, 고정 주소 | `server/tests/yes24.test.ts` |
-| Supabase SQL Editor에서 직접 돌려 보는 권한 검증(23항목) | `supabase/rls-verify.sql` |
+| Supabase SQL Editor에서 직접 돌려 보는 권한 검증(26항목) | `supabase/rls-verify.sql` |
 
 ## 수업 필수 항목이 구현된 곳
 
@@ -129,10 +130,10 @@ cd client && npm run lint
 | 6주차 | Express 계층 구조 | `server/src/{routes,controllers,services,models}` (예스24 중계는 `server/src/yes24/`) |
 | | 테스트 | `server/tests/*` (jest + supertest + PGlite) |
 | | 배포 | `render.yaml`, `client/vercel.json`, 아래 "배포" |
-| 7주차 | Supabase 표와 시드 | `supabase/schema.sql`(표 8개), `supabase/seed.sql`(책 273권), `server/scripts/demo-plan.ts` · `seed-demo.ts`(예시 회원 22명) |
+| 7주차 | Supabase 표와 시드 | `supabase/schema.sql`(표 10개), `supabase/seed.sql`(책 273권), `server/scripts/demo-plan.ts` · `seed-demo.ts`(예시 회원 22명) |
 | 8주차 | 로그인 세 가지 | 이메일·Google·네이버(OIDC): `client/src/services/auth.js`, `SocialLoginButtons.jsx`, `AuthCallbackHandler.jsx`, `server/src/middleware/auth.middleware.ts`, `server/scripts/setup-naver-oidc.ts` |
 | | 권한 세 단계 | `docs/설계.md`의 권한 표 · `auth.middleware.ts`(`isAuthenticated`, `requireAdmin`) · `client/src/components/{ProtectedRoute,AdminRoute}.jsx` |
-| | RLS | `supabase/schema.sql` 4절(모든 표, 정책 25개) · 회원 요청을 요청자 토큰으로 보내는 `getUserSupabase` |
+| | RLS | `supabase/schema.sql` 4절(모든 표, 정책 31개) · 회원 요청을 요청자 토큰으로 보내는 `getUserSupabase` |
 | | 제출 → 관리자 승인 트랜잭션 | 책등 사진 제보: `chaekdeung_approve_spine_submission`(schema.sql 3-2절) · `server/src/services/spineSubmissions.service.ts` · 제보 화면 `SpineSubmitPage.jsx` · 관리 화면 `pages/admin/SpineTab.jsx` |
 | | (회원 간 승인) | 책 추천 → 주인이 꽂기: `chaekdeung_decide_recommendation` · `recommendations.service.ts` · `client/src/components/shelf/RecommendPile.jsx` |
 
@@ -146,7 +147,7 @@ cd client && npm run lint
 
 1. 새 프로젝트를 만듭니다.
 2. SQL Editor에서 `supabase/schema.sql` 전체를 붙여 넣어 실행하고, 이어서 `supabase/seed.sql`(책 273권)을 실행합니다. 두 파일 모두 여러 번 실행해도 됩니다.
-3. `supabase/rls-verify.sql`을 실행해 23항목의 `pass` 열이 모두 `true`인지 확인합니다(검사 데이터는 남지 않습니다).
+3. `supabase/rls-verify.sql`을 실행해 26항목의 `pass` 열이 모두 `true`인지 확인합니다(검사 데이터는 남지 않습니다).
 4. Authentication → Sign In / Providers → Email에서 **Confirm email을 끕니다**(따로 메일 서버를 붙이지 않으면 확인 메일이 가입자에게 가지 않습니다).
 5. Authentication → URL Configuration: Site URL은 Vercel 주소, Redirect URLs에 `https://<vercel-주소>/auth/callback`과 `http://localhost:5173/auth/callback`을 넣습니다.
 6. Storage에 `spine-submissions`(비공개), `spines`(공개) 버킷이 생겼는지 확인합니다(schema.sql 6절이 만듭니다. 따로 만들 필요가 없습니다).
@@ -208,7 +209,7 @@ cd server
 # 1) 배포용 값을 적은 파일을 만듭니다 (SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_PUBLISHABLE_KEY 세 줄)
 cp .env.example .env.production.local   # 만든 뒤 세 값을 실제 값으로 고칩니다
 
-# 2) 연결 확인: 표 8개가 읽히는지
+# 2) 연결 확인: 표 10개가 읽히는지
 DOTENV_CONFIG_PATH=.env.production.local npm run db:check
 
 # 3) 예시 회원 22명과 책장·감상평·팔로우·추천·책등 제보 (한 번만. seed.sql을 먼저 실행해야 합니다)
@@ -220,6 +221,7 @@ DOTENV_CONFIG_PATH=.env.production.local npm run change-user-type -- <가입한 
 
 - 예시 계정의 이메일과 비밀번호는 `server/.env.demo-accounts.production.local`에 저장됩니다(예시 관리자 계정 포함). 이 명령은 예스24를 부르지 않습니다.
 - 예시 계정이 이미 있으면 `demo:seed`는 아무것도 바꾸지 않고 멈춥니다.
+- 예시 문장(윤동주 시집의 구절 3개)만 따로 넣으려면 `DOTENV_CONFIG_PATH=.env.production.local npm run demo:quotes`를 실행합니다. 이미 있으면 다시 넣지 않습니다.
 
 ### 5. Google · 네이버 로그인 (선택)
 

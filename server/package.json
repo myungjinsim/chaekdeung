@@ -22,6 +22,7 @@
     "seed:build": "tsx scripts/build-seed.ts",
     "yes24:probe": "tsx scripts/yes24-probe.ts",
     "demo:seed": "tsx scripts/seed-demo.ts",
+    "demo:quotes": "tsx scripts/demo-quotes.ts",
     "verify:flow": "tsx scripts/verify-flow.ts"
   },
   "dependencies": {
