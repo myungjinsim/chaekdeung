@@ -6,7 +6,8 @@ name: keep-warm
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    # 정각과 10분 단위(0, 10, 20분…)는 GitHub의 예약 실행이 몰려 밀리거나 빠지기 쉬워, 3분씩 비껴 둡니다.
+    - cron: "3-59/10 * * * *"
   workflow_dispatch:
 
 permissions: {}
