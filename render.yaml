@@ -18,7 +18,7 @@ services:
         sync: false
       - key: SUPABASE_PUBLISHABLE_KEY
         sync: false
-      # 화면(Vercel) 주소. 이 주소에서 온 요청만 허용합니다. 예: https://chaekdeung.vercel.app
+      # 화면(Vercel) 주소. 이 주소에서 온 요청만 허용합니다. 예: https://<vercel-주소>
       - key: CLIENT_URL
         sync: false
       # 책등 사진은 Supabase Storage에 저장합니다.

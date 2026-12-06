@@ -8,7 +8,7 @@
 
 | | 주소 |
 | --- | --- |
-| 서비스 (Vercel) | https://chaekdeung.vercel.app |
+| 서비스 (Vercel) | https://chaekdeung-one.vercel.app |
 | API 서버 (Render) | https://chaekdeung-api.onrender.com (무료 서버라 한동안 요청이 없으면 잠들어, 첫 화면이 뜨는 데 수십 초 걸릴 수 있습니다) |
 
 ![첫 화면: 다른 사람의 책장 하나가 화면을 채웁니다](docs/screenshots/01-home.png)
