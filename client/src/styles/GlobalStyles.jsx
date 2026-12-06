@@ -37,12 +37,13 @@ const styles = css`
     --font-ui: ${font.ui};
     --side: ${layout.side}px;
     --ease: ${motion.ease};
+    /* 휴대폰의 아래 탭 높이와 선반 아래 여백. 아래 탭이 있는 화면에서만 값이 들어갑니다(App.jsx의 Tabbed). */
     --tabbar: 0px;
+    --shelf-foot: 0px;
   }
   @media (max-width: ${layout.mobile}px) {
     :root {
       --side: ${layout.sideMobile}px;
-      --tabbar: ${layout.tabbar}px;
     }
   }
   *,
@@ -66,8 +67,6 @@ const styles = css`
     word-break: keep-all;
     overflow-wrap: anywhere;
     overflow-x: hidden;
-    /* 휴대폰에서는 화면 아래에 고정된 탭이 내용을 가리지 않게 그만큼 비워 둡니다(넓은 화면에서는 0). */
-    padding-bottom: var(--tabbar);
   }
   a {
     color: inherit;

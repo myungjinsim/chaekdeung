@@ -1,6 +1,7 @@
 import React from "react";
 import { HashRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import styled from "@emotion/styled";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { AuthProvider } from "./contexts/AuthContext";
@@ -10,7 +11,7 @@ import Footer from "./components/Footer";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
 import AuthCallbackHandler from "./components/AuthCallbackHandler";
-import { Notice, Screen } from "./components/ui";
+import { Notice, Screen, mobile } from "./components/ui";
 import { ShelfWaiting } from "./components/shelf/ShelfSkeleton";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
@@ -29,10 +30,27 @@ import AdminPage from "./pages/admin/AdminPage";
 import WelcomePage from "./pages/WelcomePage";
 import SpineSubmitPage from "./pages/SpineSubmitPage";
 import { usePhone } from "./utils/useMedia";
+import usePageTitle from "./utils/usePageTitle";
+import theme from "./styles/theme";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, retry: 1, refetchOnWindowFocus: false } },
 });
+
+// 휴대폰에서 아래 탭이 있는 화면: 탭이 내용을 가리지 않게 그만큼 비워 두고, 화면 높이 계산에 탭 높이를 알려 줍니다.
+// (로그인·가입·책장 만들기 화면에는 탭이 없으므로 이 값이 0으로 남아 화면이 끝까지 찹니다.)
+const Tabbed = styled.div`
+  ${mobile} {
+    --tabbar: ${theme.layout.tabbar}px;
+    --shelf-foot: ${theme.layout.feedHint}px;
+    padding-bottom: var(--tabbar);
+  }
+`;
+// 없는 주소로 들어왔을 때
+function NotFound() {
+  usePageTitle("찾는 화면이 없습니다");
+  return <Notice>찾는 화면이 없습니다.</Notice>;
+}
 
 // 로그인·회원가입·책장 만들기 화면은 로고만 있는 머리를 스스로 그리고, 나머지 화면에는 메뉴와 아래 표기를 둡니다.
 function Chrome({ children }) {
@@ -41,11 +59,11 @@ function Chrome({ children }) {
   const feed = usePhone() && pathname === "/";
   if (["/login", "/register", "/welcome"].includes(pathname)) return children;
   return (
-    <>
+    <Tabbed>
       <Header />
       {children}
       {!feed && <Footer />}
-    </>
+    </Tabbed>
   );
 }
 
@@ -99,7 +117,7 @@ function App() {
             <Route path="/account" element={<ProtectedRoute><AccountPage /></ProtectedRoute>} />
             {/* 관리자만 */}
             <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
-            <Route path="*" element={<Notice>찾는 화면이 없습니다.</Notice>} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
           </Chrome>
           <ToastContainer position="bottom-right" autoClose={2800} hideProgressBar closeOnClick theme="light" />

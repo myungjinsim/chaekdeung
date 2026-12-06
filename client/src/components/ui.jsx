@@ -17,9 +17,9 @@ export const Screen = styled.main`
   flex-direction: column;
   min-height: calc(100vh - ${layout.header}px - var(--tabbar));
   min-height: calc(100dvh - ${layout.header}px - var(--tabbar));
-  /* 휴대폰에서는 선반 선이 첫 화면(안내 줄 아래에 "위로 올리면 다음 책장"이 있음)과 같은 높이에 오게 그만큼 띄웁니다. */
+  /* 휴대폰에서 아래 탭이 있는 화면은, 선반 선이 첫 화면(안내 줄 아래에 "위로 올리면 다음 책장"이 있음)과 같은 높이에 오게 그만큼 띄웁니다. */
   ${mobile} {
-    padding-bottom: ${layout.feedHint}px;
+    padding-bottom: var(--shelf-foot);
   }
 `;
 // 좌우 여백이 있는 구역
