@@ -3,13 +3,17 @@ import { randomBytes } from "node:crypto";
 import { deflateSync } from "node:zlib";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabase } from "../src/config/supabase";
+import { getSpineStorage } from "../src/services/storage.service";
 
 // 실행 중인 API 서버에 실제 HTTP 요청을 보내 서비스의 전체 흐름과 권한을 확인합니다.
 //   예스24 검색(실제 응답) → 꽂기(읽을 책) → 다 읽음 → 감상평 → 좋아요 → 인기 TOP
 //   → 남의 책장 보기·팔로우 → 남의 책장에서 꽂기 → 추천 → 주인이 꽂기
 //   → 책등 사진 제보 → 관리자 승인
 // 이 실행에서 만든 임시 계정 세 개(회원A·회원B·관리자)와 그 데이터는 끝나면 지웁니다.
+// 원래 있던 데이터는 건드리지 않습니다: 책등 승인을 시험한 책은 원래 값으로 되돌리고 올린 사진도 지우며,
+// 끝난 뒤 표마다 행 수가 시작 전과 같은지 확인합니다. 그래서 배포한 서버를 상대로도 돌릴 수 있습니다.
 //   npm run verify:flow            (API 주소 기본값 http://localhost:3000, API_URL로 바꿀 수 있음)
+//   API_URL=https://<서버 주소> DOTENV_CONFIG_PATH=.env.production.local npm run verify:flow
 const API = (process.env.API_URL ?? `http://localhost:${process.env.PORT ?? 3000}`).replace(/\/$/, "");
 const SEARCH_QUERY = process.env.VERIFY_QUERY ?? "모순 양귀자";
 
@@ -78,7 +82,22 @@ async function main() {
   const password = `V1!${randomBytes(18).toString("base64url")}`;
   const ids: Record<string, string> = {};
   const tokens: Record<string, string> = {};
-  const createdBookIds: number[] = [];
+  // 되돌릴 것들: 승인 시험으로 책등이 바뀐 책(원래 값), 공개 저장소에 올라간 사진, 검색으로 새로 들어온 책
+  type SpineFields = { has_spine: boolean; spine_url: string; spine_width_px: number | null; spine_height_px: number | null; spine_submitted_by: string | null };
+  const booksToRestore = new Map<number, SpineFields>();
+  const publishedImages: string[] = [];
+  const addedBookIds: number[] = [];
+  const TABLES = ["profiles", "books", "shelf_items", "reviews", "review_likes", "shelf_follows", "recommendations", "spine_submissions"] as const;
+  const countRows = async () => {
+    const counts: Record<string, number> = {};
+    for (const table of TABLES) {
+      const { count, error } = await service.from(table).select("*", { count: "exact", head: true });
+      if (error) throw new Error(`${table} 행 수를 세지 못했습니다: ${error.message}`);
+      counts[table] = count ?? 0;
+    }
+    return counts;
+  };
+  const before = await countRows();
 
   try {
     // ── 계정: 이메일 가입(관리자 API)과 이메일·비밀번호 로그인 ────────────────
@@ -113,8 +132,11 @@ async function main() {
     const search = await api("GET", `/api/books/search?q=${encodeURIComponent(SEARCH_QUERY)}`, tokens.a);
     const found = search.body?.data?.[0];
     check("예스24 검색 결과를 받는다", search.status === 200 && Boolean(found?.goodsNo), found ? `'${found.title}' (${found.author}, ${found.publisher}), 상품번호 ${found.goodsNo}` : JSON.stringify(search.body));
+    const known = await service.from("books").select("id").eq("yes24_goods_no", found.goodsNo).maybeSingle();
     const added = await api("POST", "/api/shelf", tokens.a, { goodsNo: found.goodsNo });
     const item = added.body.data;
+    // 검색한 책이 목록에 없던 책이면 이 실행이 새로 넣은 것이므로 끝날 때 지웁니다.
+    if (!known.data && item?.book?.id) addedBookIds.push(item.book.id);
     check("꽂으면 '읽을 책'(무채색)으로 들어가고 책 정보가 채워진다", added.status === 201 && item.status === "to_read" && item.finishedAt === null && item.book.title.length > 0, `쪽수 ${item?.book.pageCount}, 크기 ${item?.book.widthMm}×${item?.book.heightMm}×${item?.book.thicknessMm}mm, 책등 사진 ${item?.book.hasSpine ? "있음" : "없음"}, 대표색 ${item?.book.color}`);
     check("같은 책을 두 번 꽂을 수 없다", (await api("POST", "/api/shelf", tokens.a, { goodsNo: found.goodsNo })).status === 409);
     const done = await api("PUT", `/api/shelf/${item.id}`, tokens.a, { status: "done" });
@@ -142,8 +164,12 @@ async function main() {
     const listed = ranked.some((entry) => entry.id === review.body.data.id) || (ranked.length === 50 && ranked[49].likeCount >= 1);
     check("좋아요 많은 감상평 TOP은 좋아요가 많은 순서이고, 좋아요를 받은 감상평이 들어간다", inOrder && listed, `${ranked.length}편, 1위 좋아요 ${ranked[0]?.likeCount}`);
     const topBooks = await api("GET", "/api/books/popular?limit=50");
-    check("가장 많이 꽂힌 책 TOP에 나타난다", topBooks.body.data.some((entry: { id: number }) => entry.id === bookId));
     const detail = await api("GET", `/api/books/${bookId}`);
+    // 예시 책장이 많으면 한 번 꽂은 책은 50위 안에 못 들 수 있으므로, 순서와 "밀려난 이유"를 함께 봅니다.
+    const rankedBooks = topBooks.body.data as { id: number; shelfCount: number }[];
+    const booksInOrder = rankedBooks.every((entry, index) => index === 0 || rankedBooks[index - 1].shelfCount >= entry.shelfCount);
+    const bookListed = rankedBooks.some((entry) => entry.id === bookId) || (rankedBooks.length === 50 && rankedBooks[49].shelfCount >= detail.body.data.shelfCount);
+    check("가장 많이 꽂힌 책 TOP은 많이 꽂힌 순서이고, 꽂은 책이 들어간다", booksInOrder && bookListed, `${rankedBooks.length}권, 1위 ${rankedBooks[0]?.shelfCount}명`);
     check("책 상세에 꽂은 사람 수와 감상평 수가 나온다", detail.body.data.shelfCount >= 1 && detail.body.data.reviewCount >= 1, `${detail.body.data.shelfCount}명이 꽂음, 감상평 ${detail.body.data.reviewCount}편`);
 
     // ── 남의 책장 보기, 팔로우, 남의 책장에서 꽂기 ───────────────────────────
@@ -199,11 +225,16 @@ async function main() {
 
     // ── 책등 사진 제보 → 관리자 승인 ─────────────────────────────────────────
     console.log("\n[7] 책등 사진 제보 → 관리자 승인 (관리자 승인 트랜잭션)");
-    // 책등 사진이 없고, 다른 회원의 대기 중 제보가 걸려 있지 않은 책을 고릅니다.
-    const waiting = new Set(((await api("GET", "/api/spine-submissions?status=pending", tokens.admin)).body.data as { book: { id: number } }[]).map((entry) => entry.book.id));
-    const bare = catalog.find((book) => !book.hasSpine && !waiting.has(book.id)) ?? catalog.find((book) => !book.hasSpine);
+    // 책등 사진이 없고, 대기 중인 제보가 걸려 있지 않은 책을 고릅니다. 승인하는 몇 초 동안 다른 사람의 책장에
+    // 시험용 사진이 보이지 않도록, 아무 책장에도 꽂혀 있지 않은 책을 먼저 찾습니다.
+    const spineless = (await service.from("books").select("id,title,has_spine,spine_url,spine_width_px,spine_height_px,spine_submitted_by").eq("has_spine", false).order("id")).data ?? [];
+    const waiting = new Set(((await service.from("spine_submissions").select("book_id").eq("status", "pending")).data ?? []).map((row) => Number(row.book_id)));
+    const onShelves = new Set(((await service.from("shelf_items").select("book_id").in("book_id", spineless.map((book) => book.id))).data ?? []).map((row) => Number(row.book_id)));
+    const candidates = spineless.filter((book) => book.id !== bookId && !waiting.has(Number(book.id)));
+    const bareRow = candidates.find((book) => !onShelves.has(Number(book.id))) ?? candidates[0];
+    const bare = bareRow ? { id: Number(bareRow.id), title: bareRow.title } : undefined;
     if (!bare) {
-      check("책등 사진이 없는 책이 시드에 있다", false, "seed.sql의 책등 사진 없는 책이 모두 승인된 상태입니다. 로컬 DB를 초기화한 뒤 다시 실행하세요.");
+      check("책등 사진이 없고 대기 중인 제보도 없는 책이 있다", false, "그런 책이 없어 책등 사진 제보·승인 단계를 건너뜁니다.");
     } else {
       const image = { type: "image/png", bytes: spinePng() };
       check("책장에 꽂지 않은 책에는 사진을 올릴 수 없다(403)", (await api("POST", `/api/spine-submissions?bookId=${bare.id}`, tokens.a, undefined, image)).status === 403);
@@ -216,13 +247,16 @@ async function main() {
       const submissionId = submission.body.data.id as number;
       check("심사 중인 사진은 다른 회원이 볼 수 없고(404) 제보자와 관리자는 본다", (await api("GET", `/api/spine-submissions/${submissionId}/image`, tokens.b)).status === 404 && (await api("GET", `/api/spine-submissions/${submissionId}/image`, tokens.a)).status === 200 && (await api("GET", `/api/spine-submissions/${submissionId}/image`, tokens.admin)).status === 200);
       check("관리자가 아니면 목록을 보거나 승인할 수 없다(403)", (await api("GET", "/api/spine-submissions", tokens.a)).status === 403 && (await api("POST", `/api/spine-submissions/${submissionId}/approve`, tokens.a)).status === 403);
+      // 승인하기 전에 이 책의 원래 값을 적어 둡니다. 도중에 멈춰도 finally에서 되돌립니다.
+      booksToRestore.set(bare.id, { has_spine: bareRow!.has_spine, spine_url: bareRow!.spine_url, spine_width_px: bareRow!.spine_width_px, spine_height_px: bareRow!.spine_height_px, spine_submitted_by: bareRow!.spine_submitted_by });
       const approved = await api("POST", `/api/spine-submissions/${submissionId}/approve`, tokens.admin);
+      const publishedPath = String(approved.body?.data?.spineUrl ?? "").match(/\/spines\/(\d+\/[0-9a-f-]{36}\.\w+)$/)?.[1];
+      if (publishedPath) publishedImages.push(publishedPath);
       check("관리자가 승인하면 책이 그 사진을 책등으로 갖는다", approved.status === 200 && approved.body.data.hasSpine === true && /\/spines\/\d+\/[0-9a-f-]{36}\.png$/.test(approved.body.data.spineUrl), approved.body.data?.spineUrl);
       const publicImage = approved.body.data?.spineUrl ? await fetch(approved.body.data.spineUrl) : null;
       check("승인된 사진은 누구나 주소로 볼 수 있다", publicImage?.status === 200 && (publicImage.headers.get("content-type") ?? "").startsWith("image/"));
       const credited = await api("GET", `/api/books/${bare.id}`);
       check("책 상세에 '책등 사진: OO 님'이 남고, 제보는 승인 상태가 된다", credited.body.data.spineCreditName === "검증 회원A" && (await api("GET", "/api/spine-submissions/mine", tokens.a)).body.data[0]?.status === "approved");
-      createdBookIds.push(bare.id);
     }
 
     // ── 관리자 ───────────────────────────────────────────────────────────────
@@ -258,10 +292,23 @@ async function main() {
   } finally {
     // 이 실행에서 만든 계정을 지웁니다(책장·감상평·좋아요·팔로우·추천·제보는 함께 지워짐).
     for (const id of Object.values(ids)) await service.auth.admin.deleteUser(id).catch(() => undefined);
-    // 승인으로 책에 붙인 시험용 책등 사진은 되돌립니다.
-    for (const id of createdBookIds)
-      await service.from("books").update({ has_spine: false, spine_url: "", spine_width_px: null, spine_height_px: null, spine_submitted_by: null }).eq("id", id);
+    // 승인으로 책에 붙인 시험용 책등 사진은 원래 값으로 되돌리고, 공개 저장소에 올라간 사진도 지웁니다.
+    for (const [id, original] of booksToRestore) await service.from("books").update(original).eq("id", id);
+    for (const imagePath of publishedImages) await getSpineStorage().unpublish(imagePath).catch(() => undefined);
+    // 검색으로 새로 들어온 책은, 아무도 꽂거나 추천하지 않았을 때만 지웁니다.
+    for (const id of addedBookIds) {
+      const inUse =
+        ((await service.from("shelf_items").select("id", { count: "exact", head: true }).eq("book_id", id)).count ?? 1) +
+        ((await service.from("recommendations").select("id", { count: "exact", head: true }).eq("book_id", id)).count ?? 1);
+      if (inUse === 0) await service.from("books").delete().eq("id", id);
+    }
   }
+
+  // 원래 있던 데이터가 그대로인지: 표마다 행 수가 시작 전과 같아야 합니다.
+  console.log("\n[10] 뒷정리");
+  const after = await countRows();
+  const changed = TABLES.filter((table) => after[table] !== before[table]).map((table) => `${table} ${before[table]}→${after[table]}`);
+  check("만든 계정과 데이터만 지워지고, 표마다 행 수가 시작 전과 같다", changed.length === 0, changed.join(", ") || TABLES.map((table) => `${table} ${after[table]}`).join(", "));
 
   console.log(`\n결과: ${passed}건 통과, ${failed}건 실패`);
   if (failed) process.exitCode = 1;

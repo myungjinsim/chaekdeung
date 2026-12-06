@@ -130,9 +130,11 @@ export function createAuth({ pool, jwtSecret, serviceKey }) {
     return rows[0] ? { row: rows[0], claims } : null;
   }
 
+  // 실제 Supabase Auth처럼 관리용 주소는 Authorization: Bearer <서버 키>가 있어야 합니다.
+  // apikey 머리말만 보내면 401입니다(supabase-js는 둘 다 보냅니다).
   const isService = (req) => {
     const token = req.headers.authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
-    return verifyJwt(token, jwtSecret)?.role === "service_role" || req.headers.apikey === serviceKey;
+    return verifyJwt(token, jwtSecret)?.role === "service_role";
   };
 
   // 반환값: { status, body } — body가 없으면 본문 없이 응답합니다.
@@ -209,6 +211,7 @@ export function createAuth({ pool, jwtSecret, serviceKey }) {
 
     // 아래는 서버의 Secret key로만 부를 수 있는 관리자 API입니다.
     if (path.startsWith("/admin/")) {
+      if (!req.headers.authorization) return authError(401, "no_authorization", "This endpoint requires a valid Bearer token");
       if (!isService(req)) return authError(403, "not_admin", "User not allowed");
       if (route === "GET /admin/custom-providers") return { status: 200, body: { providers: [] } };
       if (route === "POST /admin/users") {

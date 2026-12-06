@@ -57,6 +57,38 @@ test("비로그인 상태에서 세 방식의 사용 가능 여부만 반환한�
   expect(response.headers["cache-control"]).toBe("no-store");
 });
 
+test("Supabase에는 apikey와 함께 Authorization: Bearer를 보낸다(관리용 주소는 apikey만으로는 401)", async () => {
+  await request(app).get("/api/auth/providers");
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  for (const [url, init] of fetchMock.mock.calls) {
+    expect(String(url)).toMatch(/^https:\/\/example\.supabase\.co\/auth\/v1\/(settings|admin\/custom-providers)$/);
+    expect((init as RequestInit).headers).toEqual({
+      apikey: "private-server-key",
+      Authorization: "Bearer private-server-key",
+    });
+  }
+});
+
+test.each([
+  ["401로 거절", async () => Response.json({ msg: "This endpoint requires a valid Bearer token" }, { status: 401 })],
+  ["연결 실패", async () => Promise.reject(new Error("private-server-key"))],
+  ["알 수 없는 모양", async () => Response.json({ unexpected: true })],
+])("네이버 설정만 읽지 못하면(%s) 이메일·Google 상태는 그대로 주고 네이버는 꺼진 것으로 답한다", async (_label, customAnswer) => {
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+  fetchMock.mockImplementation(async (input) =>
+    String(input).endsWith("/settings") ? Response.json(settings) : customAnswer(),
+  );
+  const response = await request(app).get("/api/auth/providers");
+  expect(response.status).toBe(200);
+  expect(response.body.data).toEqual({
+    email: { provider: "email", enabled: true },
+    google: { provider: "google", enabled: true },
+    naver: { provider: "custom:naver", enabled: false },
+  });
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(String(warn.mock.calls[0][0])).not.toContain("private-server-key");
+});
+
 test("미등록 Google·네이버도 목록에서 사라지지 않고 비활성으로 반환한다", async () => {
   fetchMock.mockImplementation(async (input) =>
     Response.json(

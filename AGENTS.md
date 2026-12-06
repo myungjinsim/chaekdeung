@@ -23,7 +23,7 @@ cd client && npm run dev        # 화면(5173)
 cd server && npm run demo:seed  # 예시 회원 22명과 책장(처음 한 번)
 
 cd server && npx tsc --noEmit && npm test   # 타입 검사, jest + PGlite SQL 테스트
-cd server && npm run verify:flow            # 띄워 둔 서버에 실제 요청(끝나면 로컬 DB를 reset)
+cd server && npm run verify:flow            # 띄워 둔 서버에 실제 요청(임시 계정으로만 쓰고 끝나면 지움)
 cd client && npm test && npm run lint && npm run build
 ```
 
@@ -59,7 +59,8 @@ cd client && npm test && npm run lint && npm run build
 - 새 라이브러리를 넣기 전에 이미 있는 것으로 되는지 확인합니다. 넣었다면 `docs/설계.md`의
   "실습과 다르게 한 부분"에 이유를 한 줄 적습니다.
 - 폰트 파일(`client/public/fonts/`)은 수정·서브셋·형식 변환을 하지 않습니다(라이선스 조건).
-- 실제 Supabase 프로젝트에 `verify:flow`를 돌리지 않습니다(시험용 책과 책등 사진이 남습니다).
+- 배포한 서버에 `verify:flow`를 돌릴 때는 시연 중을 피합니다(도는 동안 인기 목록에 검증용 글이 잠깐 보입니다).
+- Supabase의 관리용 주소(`/auth/v1/admin/…`)를 직접 부를 때는 `apikey`와 함께 `Authorization: Bearer <서버 키>`를 보냅니다.
 
 ## 커밋
 

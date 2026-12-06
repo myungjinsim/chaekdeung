@@ -22,26 +22,31 @@ async function readProviders(): Promise<AuthProviders> {
   if (!url || !key) throw new Error("Supabase configuration missing");
 
   // 응답에는 공급자 사용 가능 여부만 포함합니다. 키·Client ID·내부 설정은 반환하지 않습니다.
-  const responses = await Promise.all(
-    ["/auth/v1/settings", "/auth/v1/admin/custom-providers"].map((path) =>
-      fetch(`${url}${path}`, {
-        headers: { apikey: key },
-        signal: AbortSignal.timeout(5000),
-      }),
-    ),
-  );
-  if (responses.some((response) => !response.ok)) {
-    throw new Error("Supabase Auth settings request failed");
-  }
-  const settings = (await responses[0].json()) as {
+  // 관리용 주소(/admin/…)는 apikey만으로는 401입니다. supabase-js처럼 Authorization: Bearer도 함께 보냅니다.
+  const read = (path: string) =>
+    fetch(`${url}${path}`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(5000),
+    });
+  const [settingsResponse, customResponse] = await Promise.all([
+    read("/auth/v1/settings"),
+    // 네이버(직접 등록한 OIDC 공급자) 목록을 읽지 못해도 이메일·Google 상태까지 잃지 않도록 따로 받습니다.
+    read("/auth/v1/admin/custom-providers").catch(() => null),
+  ]);
+  if (!settingsResponse.ok) throw new Error("Supabase Auth settings request failed");
+  const settings = (await settingsResponse.json()) as {
     external?: Record<string, boolean>;
   };
-  const custom = (await responses[1].json()) as {
-    providers?: CustomProviderSettings[];
-  };
-  if (!settings.external || !Array.isArray(custom.providers)) {
-    throw new Error("Invalid Supabase Auth settings response");
-  }
+  if (!settings.external) throw new Error("Invalid Supabase Auth settings response");
+  const custom: { providers: CustomProviderSettings[] } = { providers: [] };
+  const listed = customResponse?.ok
+    ? ((await customResponse.json().catch(() => null)) as { providers?: CustomProviderSettings[] } | null)
+    : null;
+  if (Array.isArray(listed?.providers)) custom.providers = listed.providers;
+  else
+    console.warn(
+      `[Auth] 네이버 로그인 설정을 읽지 못해 꺼진 것으로 답합니다 (${customResponse ? `HTTP ${customResponse.status}` : "연결 실패"}).`,
+    );
   const naver = custom.providers.find(
     (provider) => provider.identifier === "custom:naver",
   );

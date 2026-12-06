@@ -8,8 +8,8 @@
 
 | | 주소 |
 | --- | --- |
-| 서비스 (Vercel) | 배포 후 적을 자리 |
-| API 서버 (Render) | 배포 후 적을 자리 |
+| 서비스 (Vercel) | https://chaekdeung.vercel.app |
+| API 서버 (Render) | https://chaekdeung-api.onrender.com (무료 서버라 한동안 요청이 없으면 잠들어, 첫 화면이 뜨는 데 수십 초 걸릴 수 있습니다) |
 
 ![첫 화면: 다른 사람의 책장 하나가 화면을 채웁니다](docs/screenshots/01-home.png)
 
@@ -19,7 +19,7 @@
 
 ## 할 수 있는 일
 
-- **책장 구경**: 첫 화면에 다른 회원의 책장 하나가 무작위로 뜹니다. 책등에 마우스를 올리면 책이 살짝 올라오고, 잠깐 머물면 그 자리에서 표지와 정보가 펼쳐집니다. 모든 책장은 공개이고 주소는 `/shelf/<회원 ID>`입니다.
+- **책장 구경**: 첫 화면에 다른 회원의 책장 하나가 무작위로 뜹니다. 책등에 마우스를 올리면 책이 살짝 올라오고, 잠깐 머물면 그 자리에서 표지와 정보가 펼쳐집니다. 모든 책장은 공개이고 주소는 `/#/shelf/<회원 ID>`입니다.
 - **내 책장 만들기**: 가입하면 책장에 붙일 이름을 정하고, 빈 책장에 첫 책을 꽂습니다.
 - **내 책장에 꽂기**: 예스24에서 책을 찾아 [읽을 책으로] 또는 [다 읽은 책으로] 꽂습니다. 남의 책장에서 본 책을 꽂으면 어느 책장에서 발견했는지 남습니다.
 - **책장 정리**: 내 책장의 책등을 꾹 눌러 좌우로 끌면 순서가 바뀝니다(키보드는 스페이스로 집고 좌우 화살표). 이 순서가 그 책장의 순서라서 남이 볼 때도 주인이 정한 대로 꽂혀 있습니다.
@@ -84,8 +84,8 @@ cd server && npm run demo:seed     # 로그인 정보는 server/.env.demo-accoun
 ## 테스트
 
 ```bash
-cd server && npm test            # jest 215건 + PGlite SQL 40건
-cd server && npm run verify:flow # 띄워 둔 서버에 실제 요청 63건 (예스24 검색 포함)
+cd server && npm test            # jest 219건 + PGlite SQL 40건
+cd server && npm run verify:flow # 띄워 둔 서버에 실제 요청 64건 (예스24 검색 포함)
 cd client && npm test            # 화면 계산 22건
 cd client && npm run lint
 ```
@@ -94,10 +94,10 @@ cd client && npm run lint
 
 | 무엇 | 결과 |
 | --- | --- |
-| 서버 (jest + supertest) | 215건 통과, 실패 0 |
+| 서버 (jest + supertest) | 219건 통과, 실패 0 |
 | DB (PGlite에 실제 SQL: 제약·RLS·승인 트랜잭션·순서 바꾸기) | 40건 통과, 실패 0 |
 | 화면 계산 (책등 치수, 순서 바꾸기 자리 계산, 로그인 뒤 돌아갈 주소) | 22건 통과, 실패 0 |
-| 띄운 서버에 실제 요청 (가입부터 승인·정지까지, 예스24 검색 포함) | 63건 통과, 실패 0 |
+| 띄운 서버에 실제 요청 (가입부터 승인·정지까지, 예스24 검색 포함) | 64건 통과, 실패 0 |
 | 타입 검사 · lint · build | 오류 없음 |
 
 실제 Supabase와 배포 서버에서의 동작, Google·네이버 로그인의 실제 연결은 배포한 뒤에 확인해야 합니다.
@@ -218,13 +218,13 @@ DOTENV_CONFIG_PATH=.env.production.local npm run change-user-type -- <가입한 
 
 - **Google**: Google Cloud에서 웹 OAuth 클라이언트를 만들고 리디렉션 URI에 `https://<project-ref>.supabase.co/auth/v1/callback`을 넣습니다. 만든 Client ID·Secret을 Supabase → Providers → Google에 등록합니다.
 - **네이버**: NAVER Developers에서 앱을 만들고 Callback URL에 위와 같은 Supabase 주소를 넣습니다. `server/.env.production.local`에 `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`을 넣고 `DOTENV_CONFIG_PATH=.env.production.local npm run auth:setup-naver`를 실행하면 Supabase에 네이버 OIDC 공급자(`custom:naver`)가 등록됩니다.
-- 등록되면 로그인 화면의 버튼이 자동으로 켜집니다(서버가 `GET /api/auth/providers`로 상태를 알려 줍니다). 등록하지 않으면 이메일 로그인만 보입니다.
+- 등록되면 로그인 화면의 버튼이 자동으로 켜집니다(서버가 `GET /api/auth/providers`로 상태를 알려 줍니다). 등록하지 않은 방식의 버튼은 꺼진 채 "아직 연결되지 않았습니다"로 보이고, 서버가 상태를 확인하지 못하면 이메일 로그인만 보입니다.
 
 ### 배포한 뒤 확인할 것
 
 - `https://<render-주소>/health`, `https://<render-주소>/api/books?limit=1`이 답하는지.
 - 화면에서 가입 → 책 검색 → 꽂기. 배포한 서버에서 예스24가 요청을 막으면 검색 창에 "예스24에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."가 나오고, 이미 등록된 책(시드 273권)과 책장·감상평·추천은 그대로 쓸 수 있습니다.
-- `cd server && API_URL=https://<render-주소> DOTENV_CONFIG_PATH=.env.production.local npm run verify:flow`로 전체 흐름을 한 번에 확인할 수 있습니다. 검증용 계정 3개는 끝나면 지워지지만, 검색해서 넣은 책과 시험용으로 승인한 책등 사진 한 장이 남으므로 시연용 DB에는 권하지 않습니다.
+- `cd server && API_URL=https://<render-주소> DOTENV_CONFIG_PATH=.env.production.local npm run verify:flow`로 전체 흐름을 한 번에 확인할 수 있습니다. 임시 계정 3개로만 쓰고 끝나면 지우며, 승인 시험에 쓴 책은 원래 값으로 되돌리고 표마다 행 수가 시작 전과 같은지까지 확인합니다. 도는 1~2분 동안은 인기 목록 등에 검증용 글이 잠깐 보일 수 있으니 시연 중에는 돌리지 않습니다.
 
 ## 책 정보 출처
 
